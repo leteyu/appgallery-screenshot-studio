@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>应用截图工坊 — 9:16 合规截图转换工具</title>
+  <meta name="description" content="纯静态本地处理的应用商店 9:16 截图规范转换工具，支持 1080×1920 及以上分辨率、PNG/JPG/JPEG ≤ 5MB 与 WEBP ≤ 200KB 自动压缩及 ZIP 打包导出。">
+  <meta name="theme-color" content="#F7F7F8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0D0E11" media="(prefers-color-scheme: dark)">
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("agss-theme");
+        var dark = saved === "dark" || (!saved && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <img class="brand-icon" src="./assets/favicon.svg" alt="" width="28" height="28">
+          <div class="brand-text">
+            <h1 class="brand-title">应用截图工坊</h1>
+            <span class="brand-tag">9:16 合规转换</span>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <div class="status-pill" id="countPill" data-state="neutral" role="status" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span class="tabular" id="countPillText">已上传 0 / 10 张</span>
+          </div>
+
+          <span class="privacy-chip" title="所有图片均在您的浏览器本地 Canvas 中处理，不会上传至任何服务器">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+            <span>本地处理</span>
+          </span>
+
+          <button type="button" class="icon-btn" id="themeToggle" aria-label="切换浅色或深色主题" title="切换主题">
+            <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left: Preview Stage & Filmstrip -->
+      <section class="stage-column" aria-label="预览与截图队列">
+        <div class="spec-banner">
+          <div class="spec-item">
+            <span class="spec-label">数量</span>
+            <span class="spec-value tabular">3 ~ 10 张</span>
+          </div>
+          <span class="spec-sep" aria-hidden="true"></span>
+          <div class="spec-item">
+            <span class="spec-label">最低尺寸</span>
+            <span class="spec-value tabular">1080×1920px (9:16)</span>
+          </div>
+          <span class="spec-sep" aria-hidden="true"></span>
+          <div class="spec-item">
+            <span class="spec-label">格式与体积</span>
+            <span class="spec-value tabular">PNG / JPG / JPEG ≤ 5 MB · WEBP ≤ 200 KB</span>
+          </div>
+        </div>
+
+        <div class="card stage-card" id="stageCard">
+          <!-- Empty Dropzone -->
+          <div class="dropzone" id="emptyDropzone" role="button" tabindex="0" aria-label="上传图片区域，支持拖拽、点击选择或粘贴">
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+            </div>
+            <h2 class="dropzone-title">拖拽图片到此处，或点击批量上传</h2>
+            <p class="dropzone-desc">支持一次导入最多 10 张图片，也支持直接 <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>V</kbd> 粘贴剪贴板截图</p>
+            <div class="dropzone-actions">
+              <button type="button" class="btn btn-primary" id="emptyUploadBtn">选择图片</button>
+            </div>
+            <p class="dropzone-footnote">支持 PNG、JPG、JPEG、WEBP、BMP、GIF 等常见图片格式</p>
+          </div>
+
+          <!-- Active Preview Workspace -->
+          <div class="preview-workspace" id="previewWorkspace" hidden>
+            <div class="preview-toolbar">
+              <div class="preview-meta">
+                <span class="index-badge tabular" id="previewIndexBadge">01 / 01</span>
+                <span class="preview-filename" id="previewFilename">—</span>
+              </div>
+              <div class="preview-toolbar-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="addMoreTopBtn">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                  </svg>
+                  <span>添加图片</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="preview-stage">
+              <div class="preview-frame">
+                <canvas id="previewCanvas" width="1080" height="1920" aria-label="9:16 截图实时预览"></canvas>
+                <div class="render-badge" id="renderBadge" data-visible="false" aria-live="polite">
+                  <span class="spinner" aria-hidden="true"></span>
+                  <span>压缩计算中…</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="metrics-bar" id="metricsBar">
+              <div class="metric-group">
+                <span class="metric-label">原图</span>
+                <span class="metric-value tabular" id="origStats">—</span>
+              </div>
+              <span class="metric-arrow" aria-hidden="true">→</span>
+              <div class="metric-group">
+                <span class="metric-label">输出</span>
+                <span class="metric-value tabular" id="outStats">—</span>
+              </div>
+              <div class="compliance-pill" id="compliancePill" data-state="pass">
+                <span class="compliance-dot" aria-hidden="true"></span>
+                <span id="complianceText">合规</span>
+              </div>
+            </div>
+
+            <div class="warning-banner" id="warningBanner" hidden role="alert">
+              <div class="warning-body">
+                <p class="warning-text" id="warningText"></p>
+                <div class="warning-actions" id="warningActions"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filmstrip Slot Manager -->
+        <div class="card filmstrip-card">
+          <div class="filmstrip-header">
+            <div class="filmstrip-title-wrap">
+              <h2 class="card-title">截图队列</h2>
+              <span class="filmstrip-hint tabular" id="filmstripHint">请上传 3 ~ 10 张截图</span>
+            </div>
+            <div class="filmstrip-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="addMoreBtn">添加图片</button>
+              <button type="button" class="btn btn-ghost btn-sm btn-danger-ghost" id="clearAllBtn" disabled>清空全部</button>
+            </div>
+          </div>
+          <div class="filmstrip-list" id="filmstripList" role="listbox" aria-label="已上传截图列表">
+            <div class="filmstrip-empty" id="filmstripEmpty">
+              暂无截图，上传后可在此点击切换、左右调整顺序或删除
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Inspector & Export Controls -->
+      <aside class="inspector-column" aria-label="参数设置与导出">
+        <div class="card inspector-card">
+          <!-- Section 1: Output Spec -->
+          <div class="inspector-section">
+            <div class="section-head">
+              <h2 class="section-title">输出规范</h2>
+              <span class="section-sub tabular">严格 9:16</span>
+            </div>
+
+            <div class="field">
+              <label class="field-label">分辨率预设</label>
+              <div class="segmented" id="resSegmented" role="radiogroup" aria-label="输出分辨率">
+                <div class="segmented-thumb" aria-hidden="true"></div>
+                <button type="button" class="segmented-btn" role="radio" aria-checked="true" data-value="1080x1920">1080×1920</button>
+                <button type="button" class="segmented-btn" role="radio" aria-checked="false" data-value="1260x2240">1260×2240</button>
+                <button type="button" class="segmented-btn" role="radio" aria-checked="false" data-value="1440x2560">1440×2560</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label">输出格式</label>
+              <div class="segmented" id="formatSegmented" role="radiogroup" aria-label="输出格式">
+                <div class="segmented-thumb" aria-hidden="true"></div>
+                <button type="button" class="segmented-btn" role="radio" aria-checked="true" data-value="png">PNG</button>
+                <button type="button" class="segmented-btn" role="radio" aria-checked="false" data-value="jpg">JPG</button>
+                <button type="button" class="segmented-btn" role="radio" aria-checked="false" data-value="jpeg">JPEG</button>
+                <button type="button" class="segmented-btn" role="radio" aria-checked="false" data-value="webp">WEBP</button>
+              </div>
+              <p class="field-hint" id="formatHint">无损格式，上限 5 MB；若超出可一键切换 JPG 或 WEBP。</p>
+            </div>
+          </div>
+
+          <div class="inspector-divider"></div>
+
+          <!-- Section 2: Fit Mode -->
+          <div class="inspector-section">
+            <div class="section-head">
+              <h2 class="section-title">画面适配</h2>
+              <span class="section-sub">单张独立可调</span>
+            </div>
+
+            <div class="field">
+              <div class="segmented" id="fitSegmented" role="radiogroup" aria-label="画面适配模式">
+                <div class="segmented-thumb" aria-hidden="true"></div>
+                <button type="button" class="segmented-btn" role="radio" aria-checked="true" data-value="contain">居中留白</button>
+                <button type="button" class="segmented-btn" role="radio" aria-checked="false" data-value="blur">模糊背景</button>
+                <button type="button" class="segmented-btn" role="radio" aria-checked="false" data-value="cover">铺满裁切</button>
+              </div>
+            </div>
+
+            <!-- Contain-only background controls -->
+            <div class="control-group" id="containControls">
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="bgColorPicker">背景颜色</label>
+                  <span class="field-value tabular" id="bgColorHex">#F5F5F7</span>
+                </div>
+                <div class="swatch-row">
+                  <button type="button" class="swatch-btn" data-color="#FFFFFF" style="--swatch:#FFFFFF" aria-label="纯白背景" title="纯白"></button>
+                  <button type="button" class="swatch-btn" data-color="#F5F5F7" style="--swatch:#F5F5F7" aria-label="浅灰背景" title="极浅灰"></button>
+                  <button type="button" class="swatch-btn" data-color="#EEF4FF" style="--swatch:#EEF4FF" aria-label="淡蓝背景" title="冰蓝"></button>
+                  <button type="button" class="swatch-btn" data-color="#FAF6F0" style="--swatch:#FAF6F0" aria-label="暖米白背景" title="暖米白"></button>
+                  <button type="button" class="swatch-btn" data-color="#101828" style="--swatch:#101828" aria-label="午夜蓝背景" title="午夜蓝"></button>
+                  <button type="button" class="swatch-btn" data-color="#0F1115" style="--swatch:#0F1115" aria-label="深邃黑背景" title="深邃黑"></button>
+                  <label class="color-picker-wrap" title="自定义背景色">
+                    <input type="color" id="bgColorPicker" value="#F5F5F7" aria-label="自定义背景颜色">
+                    <span class="color-picker-ring" aria-hidden="true"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Contain & Blur shared framing controls -->
+            <div class="control-group" id="frameControls">
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="paddingRange">留白边距</label>
+                  <span class="field-value tabular" id="paddingValue">6%</span>
+                </div>
+                <input type="range" class="range-input" id="paddingRange" min="0" max="18" step="1" value="6">
+              </div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="radiusRange">截图圆角</label>
+                  <span class="field-value tabular" id="radiusValue">36px</span>
+                </div>
+                <input type="range" class="range-input" id="radiusRange" min="0" max="88" step="2" value="36">
+              </div>
+
+              <div class="field field-switch">
+                <label class="field-label" for="shadowToggle">柔和立体阴影</label>
+                <button type="button" class="switch" id="shadowToggle" role="switch" aria-checked="true" aria-label="柔和立体阴影">
+                  <span class="switch-thumb" aria-hidden="true"></span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Cover focal offset controls -->
+            <div class="control-group" id="coverControls" hidden>
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="offsetXRange">水平焦点 X</label>
+                  <span class="field-value tabular" id="offsetXValue">0%</span>
+                </div>
+                <input type="range" class="range-input" id="offsetXRange" min="-100" max="100" step="1" value="0">
+              </div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="offsetYRange">垂直焦点 Y</label>
+                  <span class="field-value tabular" id="offsetYValue">0%</span>
+                </div>
+                <input type="range" class="range-input" id="offsetYRange" min="-100" max="100" step="1" value="0">
+              </div>
+
+              <button type="button" class="btn btn-ghost btn-sm" id="resetOffsetBtn">重置居中焦点</button>
+            </div>
+          </div>
+
+          <div class="inspector-divider"></div>
+
+          <!-- Section 3: Optional Poster Copy -->
+          <div class="inspector-section">
+            <div class="field field-switch">
+              <div>
+                <span class="section-title">顶部宣传文案</span>
+                <p class="field-hint compact">应用市场海报风，自动匹配高对比度字色</p>
+              </div>
+              <button type="button" class="switch" id="posterToggle" role="switch" aria-checked="false" aria-label="开启顶部宣传文案">
+                <span class="switch-thumb" aria-hidden="true"></span>
+              </button>
+            </div>
+
+            <div class="control-group poster-fields" id="posterControls" hidden>
+              <div class="field">
+                <label class="field-label" for="posterTitleInput">主标题</label>
+                <input type="text" class="text-input" id="posterTitleInput" maxlength="28" placeholder="例如：极简高效，一触即达">
+              </div>
+              <div class="field">
+                <label class="field-label" for="posterSubtitleInput">副标题</label>
+                <input type="text" class="text-input" id="posterSubtitleInput" maxlength="44" placeholder="例如：专为日常高频场景打造的流畅体验">
+              </div>
+            </div>
+          </div>
+
+          <div class="inspector-divider"></div>
+
+          <!-- Section 4: Batch Apply & Export -->
+          <div class="inspector-section export-section">
+            <button type="button" class="btn btn-secondary btn-full" id="applyAllBtn" disabled>
+              应用当前参数到全部图片
+            </button>
+
+            <div class="export-actions">
+              <button type="button" class="btn btn-primary btn-full btn-lg" id="exportZipBtn" disabled>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                <span id="exportZipLabel">打包下载 ZIP</span>
+              </button>
+
+              <div class="export-sub-row">
+                <button type="button" class="btn btn-secondary btn-full" id="exportSingleBtn" disabled>下载当前图片</button>
+                <button type="button" class="btn btn-ghost btn-full" id="exportSequentialBtn" disabled>逐张导出全部</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Hidden File Input -->
+  <input type="file" id="fileInput" accept="image/*" multiple hidden>
+
+  <!-- Global Drag Overlay -->
+  <div class="drag-overlay" id="dragOverlay" data-open="false" aria-hidden="true">
+    <div class="drag-overlay-card">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="17 8 12 3 7 8"></polyline>
+        <line x1="12" y1="3" x2="12" y2="15"></line>
+      </svg>
+      <p>松开即可导入截图（最多 10 张）</p>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="false"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
