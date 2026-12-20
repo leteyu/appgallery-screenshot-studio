@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="应用截图工坊：纯本地浏览器运行的全尺寸、全比例、全格式、全体积控制图片与截图处理工具，支持自由框选裁剪、缩放平移旋转与一键 ZIP 打包。" />
   <title>应用截图工坊 · 全尺寸全格式自由裁剪</title>
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
@@ -21,22 +21,22 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <img src="./assets/icon.svg" alt="" class="brand-icon" width="30" height="30" />
+        <img src="./assets/icon.svg" alt="" class="brand-icon" width="32" height="32" />
         <div class="brand-text">
           <h1>应用截图工坊</h1>
-          <p>全尺寸 · 全比例 · 全格式 · 自由裁剪</p>
+          <p>全尺寸 · 全比例 · 全格式 · 全体积 · 自由裁剪</p>
         </div>
       </div>
 
       <div class="topbar-actions">
         <div class="mode-switch" id="ruleModeGroup" role="radiogroup" aria-label="规则模式">
           <button type="button" class="mode-btn is-active" data-rule="free">自由批量</button>
-          <button type="button" class="mode-btn" data-rule="appgallery">应用市场</button>
+          <button type="button" class="mode-btn" data-rule="appgallery">华为应用市场</button>
         </div>
 
         <div id="slotStatusPill" class="status-pill is-neutral" aria-live="polite">
           <span class="status-dot"></span>
-          <span id="slotStatusText">0 张</span>
+          <span id="slotStatusText">已加载 0 张</span>
         </div>
 
         <button id="themeToggleBtn" class="icon-btn" type="button" title="切换浅色 / 深色主题" aria-label="切换浅色或深色主题">
@@ -54,14 +54,14 @@
 
   <main class="container">
     <div class="workspace">
-      <!-- Left Column: Sticky Live Preview Stage & Thumbnail Queue -->
+      <!-- Left Column: Interactive Canvas Stage & Thumbnail Strip -->
       <section class="stage-column">
         <div class="card preview-card">
           <div class="preview-header">
             <div class="preview-title-wrap">
               <div class="view-tabs" id="viewModeTabs" role="tablist" aria-label="编辑视图切换">
-                <button type="button" class="view-tab is-active" data-view="preview" role="tab" aria-selected="true">成品预览</button>
-                <button type="button" class="view-tab" data-view="crop" role="tab" aria-selected="false">框选裁剪</button>
+                <button type="button" class="view-tab is-active" data-view="preview" role="tab" aria-selected="true">成品预览视图</button>
+                <button type="button" class="view-tab" data-view="crop" role="tab" aria-selected="false">框选裁剪视图</button>
               </div>
               <span id="previewMeta" class="preview-meta">上传或粘贴图片即可开始自由编辑</span>
             </div>
@@ -91,10 +91,10 @@
           <!-- Crop Toolbar (visible in Crop View) -->
           <div id="cropToolbar" class="crop-toolbar" hidden>
             <div class="crop-inputs">
-              <label class="mini-num"><span>X</span><input id="cropXInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" /></label>
-              <label class="mini-num"><span>Y</span><input id="cropYInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" /></label>
-              <label class="mini-num"><span>W</span><input id="cropWInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" /></label>
-              <label class="mini-num"><span>H</span><input id="cropHInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" /></label>
+              <label class="mini-num"><span>X</span><input id="cropXInput" type="number" min="0" step="1" /></label>
+              <label class="mini-num"><span>Y</span><input id="cropYInput" type="number" min="0" step="1" /></label>
+              <label class="mini-num"><span>宽</span><input id="cropWInput" type="number" min="1" step="1" /></label>
+              <label class="mini-num"><span>高</span><input id="cropHInput" type="number" min="1" step="1" /></label>
             </div>
             <div class="crop-actions">
               <label class="inline-check">
@@ -103,7 +103,7 @@
               </label>
               <button id="cropFullBtn" class="btn btn-xs btn-secondary" type="button">全选原图</button>
               <button id="cropCenterBtn" class="btn btn-xs btn-secondary" type="button">居中裁剪</button>
-              <button id="cropApplyBtn" class="btn btn-xs btn-primary" type="button">确认裁剪</button>
+              <button id="cropApplyBtn" class="btn btn-xs btn-primary" type="button">确认应用裁剪</button>
             </div>
           </div>
 
@@ -140,7 +140,7 @@
             <div id="cropCanvasWrap" class="crop-canvas-wrap" hidden>
               <canvas id="cropCanvas"></canvas>
               <div class="stage-hint-bar">
-                <span>拖拽 4 角或 4 边调整选区 · 拖内部移动</span>
+                <span>拖拽 4 角或 4 边调整选区 · 拖内部移动 · 可手动输入精确像素</span>
                 <span id="cropSizeReadout" class="stage-zoom-pill">-- × --</span>
               </div>
             </div>
@@ -152,11 +152,11 @@
           <div class="strip-header">
             <div class="strip-title">
               <h3>图片队列</h3>
-              <span id="stripHint" class="muted-text">点击切换编辑，支持左右调序（最多 50 张）</span>
+              <span id="stripHint" class="muted-text">点击缩略图切换编辑，支持左右调序（最多 50 张）</span>
             </div>
             <div class="strip-actions">
-              <button id="addMoreBtn" class="btn btn-sm btn-secondary" type="button">+ 添加</button>
-              <button id="clearAllBtn" class="btn btn-sm btn-ghost-danger" type="button" disabled>清空</button>
+              <button id="addMoreBtn" class="btn btn-sm btn-secondary" type="button">+ 添加图片</button>
+              <button id="clearAllBtn" class="btn btn-sm btn-ghost-danger" type="button" disabled>清空全部</button>
             </div>
           </div>
           <div id="thumbList" class="thumb-list" role="list" aria-label="已上传图片列表">
@@ -165,353 +165,313 @@
         </div>
       </section>
 
-      <!-- Right Column: 4-Tab Figma-Grade Inspector + Sticky Export Footer -->
+      <!-- Right Column: Full-Freedom Inspector -->
       <aside class="inspector-column">
         <div id="inspectorCard" class="card inspector-card is-disabled">
-          <!-- 4-Tab Inspector Switcher -->
-          <div class="inspector-tabs" id="inspectorTabs" role="tablist" aria-label="参数面板切换">
-            <button type="button" class="itab is-active" data-tab="size" role="tab" aria-selected="true">尺寸</button>
-            <button type="button" class="itab" data-tab="crop" role="tab" aria-selected="false">裁剪</button>
-            <button type="button" class="itab" data-tab="style" role="tab" aria-selected="false">样式</button>
-            <button type="button" class="itab" data-tab="export" role="tab" aria-selected="false">导出</button>
+          <!-- 1. Resolution & Aspect Ratio -->
+          <div class="control-section">
+            <div class="section-head">
+              <h3>尺寸与宽高比</h3>
+              <button id="followOrigSizeBtn" class="link-btn" type="button">跟随原图尺寸</button>
+            </div>
+
+            <div class="field">
+              <label class="field-label">快捷尺寸预设</label>
+              <div class="pill-wrap" id="resPresetGroup">
+                <button type="button" class="pill-btn is-active" data-w="1080" data-h="1920">华为 1080×1920</button>
+                <button type="button" class="pill-btn" data-w="1440" data-h="2560">2K 1440×2560</button>
+                <button type="button" class="pill-btn" data-w="2160" data-h="3840">4K 2160×3840</button>
+                <button type="button" class="pill-btn" data-w="1290" data-h="2796">iPhone 1290×2796</button>
+                <button type="button" class="pill-btn" data-w="2048" data-h="2732">iPad 2048×2732</button>
+                <button type="button" class="pill-btn" data-w="1920" data-h="1080">横屏 1920×1080</button>
+                <button type="button" class="pill-btn" data-w="1080" data-h="1080">正方 1080×1080</button>
+                <button type="button" class="pill-btn" data-w="1242" data-h="1660">小红书 1242×1660</button>
+                <button type="button" class="pill-btn" data-w="900" data-h="383">公众号 900×383</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label">手动输入输出尺寸（16 ~ 8192 px）</label>
+              <div class="dim-input-row">
+                <label class="num-box">
+                  <span>宽</span>
+                  <input id="outWidthInput" type="number" min="16" max="8192" step="1" value="1080" />
+                  <small>px</small>
+                </label>
+                <button id="swapDimBtn" class="icon-square-btn" type="button" title="横竖屏互换 (↔)">↔</button>
+                <label class="num-box">
+                  <span>高</span>
+                  <input id="outHeightInput" type="number" min="16" max="8192" step="1" value="1920" />
+                  <small>px</small>
+                </label>
+                <button id="lockAspectBtn" class="icon-square-btn is-active" type="button" title="锁定宽高比" aria-pressed="true">🔒</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label">宽高比（支持手动输入小数或整数）</label>
+              <div class="pill-wrap" id="ratioPresetGroup">
+                <button type="button" class="pill-btn" data-ratio="free">自由</button>
+                <button type="button" class="pill-btn" data-ratio="orig">原图</button>
+                <button type="button" class="pill-btn is-active" data-ratio="9:16">9:16</button>
+                <button type="button" class="pill-btn" data-ratio="16:9">16:9</button>
+                <button type="button" class="pill-btn" data-ratio="3:4">3:4</button>
+                <button type="button" class="pill-btn" data-ratio="4:3">4:3</button>
+                <button type="button" class="pill-btn" data-ratio="1:1">1:1</button>
+                <button type="button" class="pill-btn" data-ratio="4:5">4:5</button>
+                <button type="button" class="pill-btn" data-ratio="2:3">2:3</button>
+                <button type="button" class="pill-btn" data-ratio="21:9">21:9</button>
+              </div>
+              <div class="ratio-custom-row">
+                <label class="num-box">
+                  <span>宽比</span>
+                  <input id="ratioWInput" type="number" min="0.1" max="100" step="any" value="9" />
+                </label>
+                <span class="ratio-colon">:</span>
+                <label class="num-box">
+                  <span>高比</span>
+                  <input id="ratioHInput" type="number" min="0.1" max="100" step="any" value="16" />
+                </label>
+              </div>
+            </div>
           </div>
 
-          <div class="inspector-body">
-            <!-- TAB 1: 尺寸 & 宽高比 -->
-            <div class="tab-panel" data-panel="size">
-              <div class="control-section">
-                <!-- Redesigned 宽 × 高 (像素) Block -->
-                <div class="dim-block">
-                  <div class="dim-block-head">
-                    <span class="field-label">宽 × 高 (像素)</span>
-                    <label class="lock-toggle-label" title="开启后修改宽或高时自动按比例联动">
-                      <svg class="lock-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <rect x="3.5" y="7.5" width="9" height="6.5" rx="1.5"></rect>
-                        <path d="M5.5 7.5V5.2a2.5 2.5 0 0 1 5 0v2.3"></path>
-                      </svg>
-                      <span>锁定比例</span>
-                      <input id="lockAspectToggle" type="checkbox" checked />
-                      <span class="switch-ui"></span>
-                    </label>
-                  </div>
+          <hr class="divider" />
 
-                  <div class="dim-pair-row">
-                    <label class="dim-field">
-                      <span class="dim-tag">W</span>
-                      <input id="outWidthInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="1080" aria-label="输出宽度（像素）" />
-                      <span class="dim-unit">px</span>
-                    </label>
-
-                    <button id="swapDimBtn" class="swap-circle-btn" type="button" title="互换宽高" aria-label="互换宽高">
-                      <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M4 7h12M12.5 3.5L16 7l-3.5 3.5"></path>
-                        <path d="M16 13H4M7.5 9.5L4 13l3.5 3.5"></path>
-                      </svg>
-                    </button>
-
-                    <label class="dim-field">
-                      <span class="dim-tag">H</span>
-                      <input id="outHeightInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="1920" aria-label="输出高度（像素）" />
-                      <span class="dim-unit">px</span>
-                    </label>
-                  </div>
-
-                  <div class="dim-sub-row">
-                    <span class="muted-text">支持 16 ~ 8192 px，按回车或失焦生效</span>
-                    <button id="followOrigSizeBtn" class="link-btn" type="button">跟随原图尺寸</button>
-                  </div>
-                </div>
-
-                <div class="field">
-                  <label class="field-label">常用尺寸预设</label>
-                  <div class="pill-strip" id="resPresetGroup">
-                    <button type="button" class="pill-btn is-active" data-w="1080" data-h="1920">华为 1080×1920</button>
-                    <button type="button" class="pill-btn" data-w="1440" data-h="2560">2K 1440×2560</button>
-                    <button type="button" class="pill-btn" data-w="2160" data-h="3840">4K 2160×3840</button>
-                    <button type="button" class="pill-btn" data-w="1290" data-h="2796">iPhone 1290×2796</button>
-                    <button type="button" class="pill-btn" data-w="2048" data-h="2732">iPad 2048×2732</button>
-                    <button type="button" class="pill-btn" data-w="1920" data-h="1080">横屏 1920×1080</button>
-                    <button type="button" class="pill-btn" data-w="1080" data-h="1080">正方 1080×1080</button>
-                    <button type="button" class="pill-btn" data-w="1242" data-h="1660">小红书 1242×1660</button>
-                    <button type="button" class="pill-btn" data-w="900" data-h="383">公众号 900×383</button>
-                  </div>
-                </div>
-
-                <div class="field">
-                  <label class="field-label">宽高比（可手动输入整数或小数）</label>
-                  <div class="pill-strip" id="ratioPresetGroup">
-                    <button type="button" class="pill-btn" data-ratio="free">自由</button>
-                    <button type="button" class="pill-btn" data-ratio="orig">原图</button>
-                    <button type="button" class="pill-btn is-active" data-ratio="9:16">9:16</button>
-                    <button type="button" class="pill-btn" data-ratio="16:9">16:9</button>
-                    <button type="button" class="pill-btn" data-ratio="3:4">3:4</button>
-                    <button type="button" class="pill-btn" data-ratio="4:3">4:3</button>
-                    <button type="button" class="pill-btn" data-ratio="1:1">1:1</button>
-                    <button type="button" class="pill-btn" data-ratio="4:5">4:5</button>
-                    <button type="button" class="pill-btn" data-ratio="2:3">2:3</button>
-                    <button type="button" class="pill-btn" data-ratio="21:9">21:9</button>
-                  </div>
-                  <div class="ratio-custom-row">
-                    <label class="dim-field compact">
-                      <span class="dim-tag">宽比</span>
-                      <input id="ratioWInput" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="9" />
-                    </label>
-                    <span class="ratio-colon">:</span>
-                    <label class="dim-field compact">
-                      <span class="dim-tag">高比</span>
-                      <input id="ratioHInput" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="16" />
-                    </label>
-                  </div>
-                </div>
-              </div>
+          <!-- 2. Format & Size Control -->
+          <div class="control-section">
+            <div class="section-head">
+              <h3>格式与体积控制</h3>
+              <span id="qualityReadout" class="muted-text">无损输出</span>
             </div>
 
-            <!-- TAB 2: 裁剪 & 照片变换 -->
-            <div class="tab-panel" data-panel="crop" hidden>
-              <div class="control-section">
-                <div class="section-head">
-                  <h3>交互裁剪与照片变换</h3>
-                  <button id="resetTransformBtn" class="link-btn" type="button">重置照片</button>
-                </div>
-
-                <button id="toggleCropViewBtn" class="btn btn-secondary btn-sm btn-block" type="button">
-                  进入交互式框选裁剪视图
-                </button>
-
-                <div class="field">
-                  <label class="field-label">画面适配模式</label>
-                  <div class="segmented four-col" id="fitGroup" role="radiogroup" aria-label="画面适配模式">
-                    <button type="button" class="seg-btn is-active" data-fit="contain">居中留白</button>
-                    <button type="button" class="seg-btn" data-fit="blur">毛玻璃</button>
-                    <button type="button" class="seg-btn" data-fit="cover">铺满裁切</button>
-                    <button type="button" class="seg-btn" data-fit="free">自由变换</button>
-                  </div>
-                </div>
-
-                <div class="field">
-                  <div class="range-head">
-                    <label for="zoomRange" class="field-label">缩放比例</label>
-                    <label class="inline-num-input">
-                      <input id="zoomInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="100" />
-                      <span>%</span>
-                    </label>
-                  </div>
-                  <input id="zoomRange" type="range" min="10" max="500" step="1" value="100" />
-                </div>
-
-                <div class="two-col-ranges">
-                  <div class="field">
-                    <div class="range-head">
-                      <label for="panXRange" class="field-label">水平偏移 X</label>
-                      <label class="inline-num-input">
-                        <input id="panXInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="0" />
-                        <span>px</span>
-                      </label>
-                    </div>
-                    <input id="panXRange" type="range" min="-1000" max="1000" step="2" value="0" />
-                  </div>
-
-                  <div class="field">
-                    <div class="range-head">
-                      <label for="panYRange" class="field-label">垂直偏移 Y</label>
-                      <label class="inline-num-input">
-                        <input id="panYInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="0" />
-                        <span>px</span>
-                      </label>
-                    </div>
-                    <input id="panYRange" type="range" min="-1000" max="1000" step="2" value="0" />
-                  </div>
-                </div>
-
-                <div class="field">
-                  <div class="range-head">
-                    <label for="rotateRange" class="field-label">旋转与翻转</label>
-                    <label class="inline-num-input">
-                      <input id="rotateInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="0" />
-                      <span>°</span>
-                    </label>
-                  </div>
-                  <input id="rotateRange" type="range" min="-180" max="180" step="1" value="0" />
-                  <div class="transform-btn-row">
-                    <button id="rotLeftBtn" class="btn btn-xs btn-secondary" type="button">↺ 左旋 90°</button>
-                    <button id="rotRightBtn" class="btn btn-xs btn-secondary" type="button">↻ 右旋 90°</button>
-                    <button id="flipHBtn" class="btn btn-xs btn-secondary" type="button">⇆ 水平翻转</button>
-                    <button id="flipVBtn" class="btn btn-xs btn-secondary" type="button">⇅ 垂直翻转</button>
-                  </div>
-                </div>
+            <div class="field">
+              <label class="field-label">导出格式</label>
+              <div class="pill-wrap" id="fmtGroup" role="radiogroup" aria-label="导出格式">
+                <button type="button" class="pill-btn is-active" data-fmt="png">PNG</button>
+                <button type="button" class="pill-btn" data-fmt="jpg">JPG</button>
+                <button type="button" class="pill-btn" data-fmt="jpeg">JPEG</button>
+                <button type="button" class="pill-btn" data-fmt="webp">WEBP</button>
+                <button type="button" class="pill-btn" data-fmt="bmp">BMP</button>
+                <button type="button" class="pill-btn" data-fmt="ico">ICO</button>
+                <button type="button" class="pill-btn" data-fmt="avif">AVIF</button>
               </div>
+              <p id="fmtNote" class="field-note" hidden></p>
             </div>
 
-            <!-- TAB 3: 背景、边框与海报 -->
-            <div class="tab-panel" data-panel="style" hidden>
-              <div class="control-section">
-                <div class="section-head">
-                  <h3>背景、边框与海报文案</h3>
-                </div>
-
-                <label id="transparentBgRow" class="toggle-row">
-                  <span>透明背景（PNG / WEBP / ICO）</span>
-                  <input id="transparentBgToggle" type="checkbox" />
-                  <span class="switch-ui"></span>
+            <div class="field">
+              <label class="field-label">体积上限（0 为不限）</label>
+              <div class="pill-wrap" id="sizeLimitPresetGroup">
+                <button type="button" class="pill-btn is-active" data-val="0" data-unit="KB">不限</button>
+                <button type="button" class="pill-btn" data-val="200" data-unit="KB">200 KB</button>
+                <button type="button" class="pill-btn" data-val="500" data-unit="KB">500 KB</button>
+                <button type="button" class="pill-btn" data-val="1" data-unit="MB">1 MB</button>
+                <button type="button" class="pill-btn" data-val="2" data-unit="MB">2 MB</button>
+                <button type="button" class="pill-btn" data-val="5" data-unit="MB">5 MB</button>
+                <button type="button" class="pill-btn" data-val="10" data-unit="MB">10 MB</button>
+              </div>
+              <div class="size-custom-row">
+                <label class="num-box flex-1">
+                  <span>上限</span>
+                  <input id="sizeLimitInput" type="number" min="0" max="100000" step="any" value="0" />
                 </label>
+                <select id="sizeLimitUnit" class="unit-select" aria-label="体积单位">
+                  <option value="KB">KB</option>
+                  <option value="MB">MB</option>
+                </select>
+              </div>
+            </div>
 
-                <div id="bgColorField" class="field">
-                  <label class="field-label">纯色背景</label>
-                  <div class="swatch-row">
-                    <button type="button" class="swatch is-active" data-color="#F4F5F7" style="background:#F4F5F7" title="极简灰白 #F4F5F7"></button>
-                    <button type="button" class="swatch" data-color="#FFFFFF" style="background:#FFFFFF" title="纯白 #FFFFFF"></button>
-                    <button type="button" class="swatch" data-color="#0E1014" style="background:#0E1014" title="深炭 #0E1014"></button>
-                    <button type="button" class="swatch" data-color="#1E293B" style="background:#1E293B" title="墨蓝 #1E293B"></button>
-                    <label class="color-picker-btn" title="自定义背景颜色">
-                      <input id="bgColorInput" type="color" value="#F4F5F7" />
-                      <span id="bgColorHex">#F4F5F7</span>
-                    </label>
-                  </div>
-                </div>
+            <div id="lossyQualityField" class="field" hidden>
+              <div class="range-head">
+                <label for="qualityRange" class="field-label">导出画质</label>
+                <label class="inline-num-input">
+                  <input id="qualityInput" type="number" min="1" max="100" step="1" value="92" />
+                  <span>%</span>
+                </label>
+              </div>
+              <input id="qualityRange" type="range" min="1" max="100" step="1" value="92" />
+            </div>
 
-                <div id="frameStyleControls" class="sub-controls">
-                  <div class="field">
-                    <div class="range-head">
-                      <label for="paddingRange" class="field-label">四周留白边距</label>
-                      <span id="paddingVal" class="range-val">6%</span>
-                    </div>
-                    <input id="paddingRange" type="range" min="0" max="25" step="1" value="6" />
-                  </div>
+            <label class="toggle-row">
+              <span>自动压缩到目标体积以内</span>
+              <input id="autoCompressToggle" type="checkbox" checked />
+              <span class="switch-ui"></span>
+            </label>
+          </div>
 
-                  <div class="field">
-                    <div class="range-head">
-                      <label for="radiusRange" class="field-label">截图圆角</label>
-                      <span id="radiusVal" class="range-val">28 px</span>
-                    </div>
-                    <input id="radiusRange" type="range" min="0" max="80" step="2" value="28" />
-                  </div>
+          <hr class="divider" />
 
-                  <label class="toggle-row">
-                    <span>柔和悬浮阴影</span>
-                    <input id="shadowToggle" type="checkbox" checked />
-                    <span class="switch-ui"></span>
+          <!-- 3. Crop & Photo Transform -->
+          <div class="control-section">
+            <div class="section-head">
+              <h3>裁剪与照片自由变换</h3>
+              <button id="resetTransformBtn" class="link-btn" type="button">重置当前照片</button>
+            </div>
+
+            <button id="toggleCropViewBtn" class="btn btn-secondary btn-sm btn-block" type="button">
+              进入交互式框选裁剪视图
+            </button>
+
+            <div class="field">
+              <label class="field-label">画面适配模式</label>
+              <div class="segmented four-col" id="fitGroup" role="radiogroup" aria-label="画面适配模式">
+                <button type="button" class="seg-btn is-active" data-fit="contain">居中留白</button>
+                <button type="button" class="seg-btn" data-fit="blur">毛玻璃</button>
+                <button type="button" class="seg-btn" data-fit="cover">铺满裁切</button>
+                <button type="button" class="seg-btn" data-fit="free">自由变换</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="range-head">
+                <label for="zoomRange" class="field-label">缩放比例</label>
+                <label class="inline-num-input">
+                  <input id="zoomInput" type="number" min="10" max="500" step="1" value="100" />
+                  <span>%</span>
+                </label>
+              </div>
+              <input id="zoomRange" type="range" min="10" max="500" step="1" value="100" />
+            </div>
+
+            <div class="two-col-ranges">
+              <div class="field">
+                <div class="range-head">
+                  <label for="panXRange" class="field-label">水平偏移 X</label>
+                  <label class="inline-num-input">
+                    <input id="panXInput" type="number" min="-4000" max="4000" step="1" value="0" />
+                    <span>px</span>
                   </label>
                 </div>
+                <input id="panXRange" type="range" min="-1000" max="1000" step="2" value="0" />
+              </div>
 
-                <hr class="divider" />
-
-                <label class="toggle-row">
-                  <span>顶部宣传文案（海报风）</span>
-                  <input id="posterToggle" type="checkbox" />
-                  <span class="switch-ui"></span>
-                </label>
-
-                <div id="posterFields" class="sub-controls" hidden>
-                  <div class="field">
-                    <input id="posterTitleInput" class="text-input" type="text" maxlength="36" placeholder="主标题，例如：极简卡包，截止一目了然" />
-                  </div>
-                  <div class="field">
-                    <input id="posterSubtitleInput" class="text-input" type="text" maxlength="56" placeholder="副标题，例如：全平台高清适配，一键直出" />
-                  </div>
+              <div class="field">
+                <div class="range-head">
+                  <label for="panYRange" class="field-label">垂直偏移 Y</label>
+                  <label class="inline-num-input">
+                    <input id="panYInput" type="number" min="-4000" max="4000" step="1" value="0" />
+                    <span>px</span>
+                  </label>
                 </div>
+                <input id="panYRange" type="range" min="-1000" max="1000" step="2" value="0" />
               </div>
             </div>
 
-            <!-- TAB 4: 格式、体积与批量导出 -->
-            <div class="tab-panel" data-panel="export" hidden>
-              <div class="control-section">
-                <div class="section-head">
-                  <h3>格式与体积控制</h3>
-                  <span id="qualityReadout" class="muted-text">无损输出</span>
-                </div>
-
-                <div class="field">
-                  <label class="field-label">导出格式</label>
-                  <div class="pill-strip" id="fmtGroup" role="radiogroup" aria-label="导出格式">
-                    <button type="button" class="pill-btn is-active" data-fmt="png">PNG</button>
-                    <button type="button" class="pill-btn" data-fmt="jpg">JPG</button>
-                    <button type="button" class="pill-btn" data-fmt="jpeg">JPEG</button>
-                    <button type="button" class="pill-btn" data-fmt="webp">WEBP</button>
-                    <button type="button" class="pill-btn" data-fmt="bmp">BMP</button>
-                    <button type="button" class="pill-btn" data-fmt="ico">ICO</button>
-                    <button type="button" class="pill-btn" data-fmt="avif">AVIF</button>
-                  </div>
-                  <p id="fmtNote" class="field-note" hidden></p>
-                </div>
-
-                <div class="field">
-                  <label class="field-label">目标体积上限（0 为不限）</label>
-                  <div class="pill-strip" id="sizeLimitPresetGroup">
-                    <button type="button" class="pill-btn is-active" data-val="0" data-unit="KB">不限</button>
-                    <button type="button" class="pill-btn" data-val="200" data-unit="KB">200 KB</button>
-                    <button type="button" class="pill-btn" data-val="500" data-unit="KB">500 KB</button>
-                    <button type="button" class="pill-btn" data-val="1" data-unit="MB">1 MB</button>
-                    <button type="button" class="pill-btn" data-val="2" data-unit="MB">2 MB</button>
-                    <button type="button" class="pill-btn" data-val="5" data-unit="MB">5 MB</button>
-                    <button type="button" class="pill-btn" data-val="10" data-unit="MB">10 MB</button>
-                  </div>
-                  <div class="size-custom-row">
-                    <label class="dim-field compact flex-1">
-                      <span class="dim-tag">上限</span>
-                      <input id="sizeLimitInput" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="0" />
-                    </label>
-                    <select id="sizeLimitUnit" class="unit-select" aria-label="体积单位">
-                      <option value="KB">KB</option>
-                      <option value="MB">MB</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div id="lossyQualityField" class="field" hidden>
-                  <div class="range-head">
-                    <label for="qualityRange" class="field-label">导出画质</label>
-                    <label class="inline-num-input">
-                      <input id="qualityInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="92" />
-                      <span>%</span>
-                    </label>
-                  </div>
-                  <input id="qualityRange" type="range" min="1" max="100" step="1" value="92" />
-                </div>
-
-                <label class="toggle-row">
-                  <span>自动压缩到目标体积以内</span>
-                  <input id="autoCompressToggle" type="checkbox" checked />
-                  <span class="switch-ui"></span>
+            <div class="field">
+              <div class="range-head">
+                <label for="rotateRange" class="field-label">旋转与翻转</label>
+                <label class="inline-num-input">
+                  <input id="rotateInput" type="number" min="-180" max="180" step="1" value="0" />
+                  <span>°</span>
                 </label>
-
-                <hr class="divider" />
-
-                <div class="batch-actions-stack">
-                  <button id="applyAllBtn" class="btn btn-secondary btn-sm btn-block" type="button" disabled>
-                    应用当前参数到全部图片
-                  </button>
-                  <button id="downloadEachBtn" class="btn btn-secondary btn-sm btn-block" type="button" disabled>
-                    逐张导出全部图片
-                  </button>
-                </div>
+              </div>
+              <input id="rotateRange" type="range" min="-180" max="180" step="1" value="0" />
+              <div class="transform-btn-row">
+                <button id="rotLeftBtn" class="btn btn-xs btn-secondary" type="button">↺ 左旋 90°</button>
+                <button id="rotRightBtn" class="btn btn-xs btn-secondary" type="button">↻ 右旋 90°</button>
+                <button id="flipHBtn" class="btn btn-xs btn-secondary" type="button">⇆ 水平翻转</button>
+                <button id="flipVBtn" class="btn btn-xs btn-secondary" type="button">⇅ 垂直翻转</button>
               </div>
             </div>
           </div>
 
-          <!-- Always-Visible Compact Export Footer -->
-          <div class="inspector-footer">
-            <div id="exportSummary" class="footer-meta">上传图片后即可自由编辑并导出</div>
-            <div class="footer-btns">
-              <button id="downloadSingleBtn" class="btn btn-secondary btn-sm" type="button" disabled>下载当前</button>
-              <button id="downloadZipBtn" class="btn btn-primary btn-sm" type="button" disabled>打包 ZIP</button>
+          <hr class="divider" />
+
+          <!-- 4. Background, Frame & Poster -->
+          <div class="control-section">
+            <div class="section-head">
+              <h3>背景、边框与海报文案</h3>
             </div>
+
+            <div id="bgControls" class="sub-controls">
+              <label id="transparentBgRow" class="toggle-row">
+                <span>透明背景（PNG / WEBP / ICO）</span>
+                <input id="transparentBgToggle" type="checkbox" />
+                <span class="switch-ui"></span>
+              </label>
+
+              <div id="bgColorField" class="field">
+                <label class="field-label">纯色背景</label>
+                <div class="swatch-row">
+                  <button type="button" class="swatch is-active" data-color="#F4F5F7" style="background:#F4F5F7" title="极简灰白 #F4F5F7"></button>
+                  <button type="button" class="swatch" data-color="#FFFFFF" style="background:#FFFFFF" title="纯白 #FFFFFF"></button>
+                  <button type="button" class="swatch" data-color="#0E1014" style="background:#0E1014" title="深炭 #0E1014"></button>
+                  <button type="button" class="swatch" data-color="#1E293B" style="background:#1E293B" title="墨蓝 #1E293B"></button>
+                  <label class="color-picker-btn" title="自定义背景颜色">
+                    <input id="bgColorInput" type="color" value="#F4F5F7" />
+                    <span id="bgColorHex">#F4F5F7</span>
+                  </label>
+                </div>
+              </div>
+
+              <div id="frameStyleControls" class="sub-controls">
+                <div class="field">
+                  <div class="range-head">
+                    <label for="paddingRange" class="field-label">四周留白边距</label>
+                    <span id="paddingVal" class="range-val">6%</span>
+                  </div>
+                  <input id="paddingRange" type="range" min="0" max="25" step="1" value="6" />
+                </div>
+
+                <div class="field">
+                  <div class="range-head">
+                    <label for="radiusRange" class="field-label">截图圆角</label>
+                    <span id="radiusVal" class="range-val">28 px</span>
+                  </div>
+                  <input id="radiusRange" type="range" min="0" max="80" step="2" value="28" />
+                </div>
+
+                <label class="toggle-row">
+                  <span>柔和悬浮阴影</span>
+                  <input id="shadowToggle" type="checkbox" checked />
+                  <span class="switch-ui"></span>
+                </label>
+              </div>
+            </div>
+
+            <label class="toggle-row">
+              <div>
+                <span>顶部宣传文案（海报风）</span>
+              </div>
+              <input id="posterToggle" type="checkbox" />
+              <span class="switch-ui"></span>
+            </label>
+
+            <div id="posterFields" class="sub-controls" hidden>
+              <div class="field">
+                <input id="posterTitleInput" class="text-input" type="text" maxlength="36" placeholder="主标题，例如：极简卡包，截止一目了然" />
+              </div>
+              <div class="field">
+                <input id="posterSubtitleInput" class="text-input" type="text" maxlength="56" placeholder="副标题，例如：全平台高清适配，一键直出" />
+              </div>
+            </div>
+          </div>
+
+          <hr class="divider" />
+
+          <!-- 5. Batch & Export -->
+          <div class="control-section">
+            <button id="applyAllBtn" class="btn btn-secondary btn-block" type="button" disabled>
+              应用当前参数到全部图片
+            </button>
+
+            <div class="export-stack">
+              <button id="downloadZipBtn" class="btn btn-primary btn-block" type="button" disabled>
+                一键打包下载全部（ZIP）
+              </button>
+              <div class="export-row">
+                <button id="downloadSingleBtn" class="btn btn-secondary" type="button" disabled>下载当前单张</button>
+                <button id="downloadEachBtn" class="btn btn-secondary" type="button" disabled>逐张导出全部</button>
+              </div>
+            </div>
+
+            <p id="exportSummary" class="export-summary">上传图片后即可自由编辑并一键导出。</p>
           </div>
         </div>
       </aside>
     </div>
   </main>
-
-  <!-- Sticky Mobile Bottom Action Bar (< 640px) -->
-  <div id="mobileExportBar" class="mobile-export-bar" hidden>
-    <div class="mobile-bar-info">
-      <strong id="mobileBarDim">1080×1920</strong>
-      <span id="mobileBarMeta">PNG · --</span>
-    </div>
-    <div class="mobile-bar-btns">
-      <button id="mobileDownloadSingleBtn" class="btn btn-secondary btn-sm" type="button">下载当前</button>
-      <button id="mobileDownloadZipBtn" class="btn btn-primary btn-sm" type="button">打包 ZIP</button>
-    </div>
-  </div>
 
   <input id="fileInput" type="file" accept="image/*" multiple hidden />
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
