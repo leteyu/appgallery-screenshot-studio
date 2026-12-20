@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>应用截图工坊 — 9:16 合规截图转换工具</title>
-  <meta name="description" content="纯静态本地处理的应用商店 9:16 截图规范转换工具，支持 1080×1920 及以上分辨率、PNG/JPG/JPEG ≤ 5MB 与 WEBP ≤ 200KB 自动压缩及 ZIP 打包导出。">
+  <title>应用截图工坊 — 任意分辨率 · 全宽高比 · 全格式 · 体积可控的截图转换工具</title>
+  <meta name="description" content="纯静态本地处理的截图转换工具：任意分辨率与宽高比（可手动输入）、PNG/JPG/JPEG/WEBP/AVIF/BMP 全格式输出、体积上限与画质手动控制，自动压缩与 ZIP 打包导出。">
   <meta name="theme-color" content="#F7F7F8" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0D0E11" media="(prefers-color-scheme: dark)">
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
@@ -27,7 +27,7 @@
           <img class="brand-icon" src="./assets/favicon.svg" alt="" width="28" height="28">
           <div class="brand-text">
             <h1 class="brand-title">应用截图工坊</h1>
-            <span class="brand-tag">9:16 合规转换</span>
+            <span class="brand-tag">全尺寸 · 全格式</span>
           </div>
         </div>
 
@@ -64,17 +64,22 @@
         <div class="spec-banner">
           <div class="spec-item">
             <span class="spec-label">数量</span>
-            <span class="spec-value tabular">3 ~ 10 张</span>
+            <span class="spec-value tabular">最多 10 张</span>
           </div>
           <span class="spec-sep" aria-hidden="true"></span>
           <div class="spec-item">
-            <span class="spec-label">最低尺寸</span>
-            <span class="spec-value tabular">1080×1920px (9:16)</span>
+            <span class="spec-label">尺寸</span>
+            <span class="spec-value tabular">任意宽 × 高（手动输入）</span>
           </div>
           <span class="spec-sep" aria-hidden="true"></span>
           <div class="spec-item">
-            <span class="spec-label">格式与体积</span>
-            <span class="spec-value tabular">PNG / JPG / JPEG ≤ 5 MB · WEBP ≤ 200 KB</span>
+            <span class="spec-label">格式</span>
+            <span class="spec-value tabular">PNG · JPG · JPEG · WEBP · AVIF · BMP</span>
+          </div>
+          <span class="spec-sep" aria-hidden="true"></span>
+          <div class="spec-item">
+            <span class="spec-label">体积</span>
+            <span class="spec-value tabular">上限手动设定（KB / MB）</span>
           </div>
         </div>
 
@@ -93,7 +98,7 @@
             <div class="dropzone-actions">
               <button type="button" class="btn btn-primary" id="emptyUploadBtn">选择图片</button>
             </div>
-            <p class="dropzone-footnote">支持 PNG、JPG、JPEG、WEBP、BMP、GIF 等常见图片格式</p>
+            <p class="dropzone-footnote">支持 PNG、JPG、JPEG、WEBP、AVIF、BMP、GIF 等常见图片格式</p>
           </div>
 
           <!-- Active Preview Workspace -->
@@ -104,6 +109,13 @@
                 <span class="preview-filename" id="previewFilename">—</span>
               </div>
               <div class="preview-toolbar-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="cropModeBtn" disabled aria-pressed="false" title="在原图上拖拽框选裁剪范围">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 2v14a2 2 0 0 0 2 2h14"></path>
+                    <path d="M18 22V8a2 2 0 0 0-2-2H2"></path>
+                  </svg>
+                  <span id="cropModeLabel">框选裁剪</span>
+                </button>
                 <button type="button" class="btn btn-ghost btn-sm" id="addMoreTopBtn">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -114,12 +126,43 @@
               </div>
             </div>
 
-            <div class="preview-stage">
-              <div class="preview-frame">
-                <canvas id="previewCanvas" width="1080" height="1920" aria-label="9:16 截图实时预览"></canvas>
+            <div class="preview-stage" id="previewStage">
+              <div class="preview-frame" id="previewFrame">
+                <canvas id="previewCanvas" width="1080" height="1920" aria-label="输出效果实时预览"></canvas>
                 <div class="render-badge" id="renderBadge" data-visible="false" aria-live="polite">
                   <span class="spinner" aria-hidden="true"></span>
                   <span>压缩计算中…</span>
+                </div>
+              </div>
+
+              <!-- Crop / region-select editor overlay -->
+              <div class="crop-editor" id="cropEditor" data-open="false" role="dialog" aria-modal="true" aria-label="框选裁剪编辑器">
+                <div class="crop-editor-head">
+                  <span class="crop-editor-title">框选裁剪</span>
+                  <span class="crop-editor-hint">在原图上拖拽出保留范围，可拖动或拉伸边角微调</span>
+                </div>
+                <div class="crop-editor-body">
+                  <div class="crop-canvas-wrap" id="cropCanvasWrap">
+                    <canvas id="cropSourceCanvas" aria-label="原图裁剪画布"></canvas>
+                    <div class="crop-shade" id="cropShade" aria-hidden="true"></div>
+                    <div class="crop-box" id="cropBox" aria-hidden="true">
+                      <span class="crop-handle" data-handle="nw" aria-hidden="true"></span>
+                      <span class="crop-handle" data-handle="n" aria-hidden="true"></span>
+                      <span class="crop-handle" data-handle="ne" aria-hidden="true"></span>
+                      <span class="crop-handle" data-handle="e" aria-hidden="true"></span>
+                      <span class="crop-handle" data-handle="se" aria-hidden="true"></span>
+                      <span class="crop-handle" data-handle="s" aria-hidden="true"></span>
+                      <span class="crop-handle" data-handle="sw" aria-hidden="true"></span>
+                      <span class="crop-handle" data-handle="w" aria-hidden="true"></span>
+                      <span class="crop-size-badge tabular" id="cropSizeBadge">0 × 0</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="crop-editor-foot">
+                  <button type="button" class="btn btn-ghost btn-sm" id="cropResetBtn">全选</button>
+                  <div class="crop-editor-foot-spacer"></div>
+                  <button type="button" class="btn btn-ghost btn-sm" id="cropCancelBtn">取消</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="cropApplyBtn">应用裁剪</button>
                 </div>
               </div>
             </div>
@@ -154,7 +197,7 @@
           <div class="filmstrip-header">
             <div class="filmstrip-title-wrap">
               <h2 class="card-title">截图队列</h2>
-              <span class="filmstrip-hint tabular" id="filmstripHint">请上传 3 ~ 10 张截图</span>
+              <span class="filmstrip-hint tabular" id="filmstripHint">上传后可在此切换、排序或删除</span>
             </div>
             <div class="filmstrip-actions">
               <button type="button" class="btn btn-secondary btn-sm" id="addMoreBtn">添加图片</button>
@@ -172,39 +215,203 @@
       <!-- Right: Inspector & Export Controls -->
       <aside class="inspector-column" aria-label="参数设置与导出">
         <div class="card inspector-card">
-          <!-- Section 1: Output Spec -->
+          <!-- Section 0: Image Edit (Zoom & Crop) -->
           <div class="inspector-section">
             <div class="section-head">
-              <h2 class="section-title">输出规范</h2>
-              <span class="section-sub tabular">严格 9:16</span>
+              <h2 class="section-title">图片编辑</h2>
+              <span class="section-sub">缩放 · 裁剪 · 框选</span>
             </div>
 
             <div class="field">
-              <label class="field-label">分辨率预设</label>
-              <div class="segmented" id="resSegmented" role="radiogroup" aria-label="输出分辨率">
-                <div class="segmented-thumb" aria-hidden="true"></div>
-                <button type="button" class="segmented-btn" role="radio" aria-checked="true" data-value="1080x1920">1080×1920</button>
-                <button type="button" class="segmented-btn" role="radio" aria-checked="false" data-value="1260x2240">1260×2240</button>
-                <button type="button" class="segmented-btn" role="radio" aria-checked="false" data-value="1440x2560">1440×2560</button>
+              <div class="field-row">
+                <label class="field-label" for="zoomRange">图片缩放</label>
+                <span class="field-value tabular" id="zoomValue">100%</span>
               </div>
+              <input type="range" class="range-input" id="zoomRange" min="10" max="400" step="1" value="100" aria-label="图片缩放百分比">
+              <div class="unit-row">
+                <input type="number" class="num-input tabular num-input-sm" id="zoomInput" min="10" max="400" step="1" inputmode="numeric" value="100" aria-label="缩放百分比（10-400）">
+                <span class="field-hint compact">10% ~ 400%，可手动输入</span>
+              </div>
+              <p class="field-hint">以图片中心为基准放大或缩小，放大后超出画布的部分会被裁掉。</p>
             </div>
 
             <div class="field">
-              <label class="field-label">输出格式</label>
-              <div class="segmented" id="formatSegmented" role="radiogroup" aria-label="输出格式">
-                <div class="segmented-thumb" aria-hidden="true"></div>
-                <button type="button" class="segmented-btn" role="radio" aria-checked="true" data-value="png">PNG</button>
-                <button type="button" class="segmented-btn" role="radio" aria-checked="false" data-value="jpg">JPG</button>
-                <button type="button" class="segmented-btn" role="radio" aria-checked="false" data-value="jpeg">JPEG</button>
-                <button type="button" class="segmented-btn" role="radio" aria-checked="false" data-value="webp">WEBP</button>
+              <div class="field-row">
+                <span class="field-label">裁剪范围（原图像素）</span>
+                <button type="button" class="mini-btn" id="cropClearBtn" title="清除裁剪，恢复使用完整原图">清除裁剪</button>
               </div>
-              <p class="field-hint" id="formatHint">无损格式，上限 5 MB；若超出可一键切换 JPG 或 WEBP。</p>
+              <div class="crop-grid">
+                <label class="crop-cell">
+                  <span class="crop-cell-label">X</span>
+                  <input type="number" class="num-input tabular" id="cropXInput" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="裁剪起点 X">
+                </label>
+                <label class="crop-cell">
+                  <span class="crop-cell-label">Y</span>
+                  <input type="number" class="num-input tabular" id="cropYInput" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="裁剪起点 Y">
+                </label>
+                <label class="crop-cell">
+                  <span class="crop-cell-label">宽</span>
+                  <input type="number" class="num-input tabular" id="cropWInput" min="1" step="1" inputmode="numeric" placeholder="自动" aria-label="裁剪宽度">
+                </label>
+                <label class="crop-cell">
+                  <span class="crop-cell-label">高</span>
+                  <input type="number" class="num-input tabular" id="cropHInput" min="1" step="1" inputmode="numeric" placeholder="自动" aria-label="裁剪高度">
+                </label>
+              </div>
+              <p class="field-hint">X / Y 为左上角起点；宽高留空表示延伸到原图边缘。也可点击预览区「框选裁剪」直接拖拽框选。</p>
             </div>
           </div>
 
           <div class="inspector-divider"></div>
 
-          <!-- Section 2: Fit Mode -->
+          <!-- Section 1: Output Size -->
+          <div class="inspector-section">
+            <div class="section-head">
+              <h2 class="section-title">输出尺寸</h2>
+              <span class="section-sub tabular">任意分辨率 · 任意宽高比</span>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="resPresetSelect">常用分辨率</label>
+              <select class="select-input" id="resPresetSelect">
+                <option value="">自定义…</option>
+                <option value="1080x1920">1080 × 1920 · 9:16 竖屏</option>
+                <option value="1260x2240">1260 × 2240 · 9:16</option>
+                <option value="1440x2560">1440 × 2560 · 9:16</option>
+                <option value="1080x2400">1080 × 2400 · 9:20</option>
+                <option value="1170x2532">1170 × 2532 · 9:19.5</option>
+                <option value="1242x2688">1242 × 2688 · 9:19.5</option>
+                <option value="1920x1080">1920 × 1080 · 16:9 横屏</option>
+                <option value="2560x1440">2560 × 1440 · 16:9</option>
+                <option value="3840x2160">3840 × 2160 · 16:9 4K</option>
+                <option value="1080x1080">1080 × 1080 · 1:1</option>
+                <option value="2048x2048">2048 × 2048 · 1:1</option>
+                <option value="1080x1440">1080 × 1440 · 3:4</option>
+                <option value="1440x1080">1440 × 1080 · 4:3</option>
+                <option value="1080x720">1080 × 720 · 3:2</option>
+                <option value="720x1080">720 × 1080 · 2:3</option>
+                <option value="2560x1080">2560 × 1080 · 21:9 超宽</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <div class="field-row">
+                <span class="field-label">宽高比</span>
+                <button type="button" class="mini-btn" id="aspectOriginalBtn" aria-pressed="false" title="使用当前选中图片的原始宽高比">匹配原图比例</button>
+              </div>
+              <div class="chip-grid chip-grid-4" id="aspectGrid" role="group" aria-label="宽高比预设">
+                <button type="button" class="chip" data-aspect="9:16" data-rw="9" data-rh="16">9:16</button>
+                <button type="button" class="chip" data-aspect="16:9" data-rw="16" data-rh="9">16:9</button>
+                <button type="button" class="chip" data-aspect="1:1" data-rw="1" data-rh="1">1:1</button>
+                <button type="button" class="chip" data-aspect="4:3" data-rw="4" data-rh="3">4:3</button>
+                <button type="button" class="chip" data-aspect="3:4" data-rw="3" data-rh="4">3:4</button>
+                <button type="button" class="chip" data-aspect="3:2" data-rw="3" data-rh="2">3:2</button>
+                <button type="button" class="chip" data-aspect="2:3" data-rw="2" data-rh="3">2:3</button>
+                <button type="button" class="chip" data-aspect="21:9" data-rw="21" data-rh="9">21:9</button>
+                <button type="button" class="chip" data-aspect="9:19.5" data-rw="9" data-rh="19.5">9:19.5</button>
+                <button type="button" class="chip" data-aspect="2:1" data-rw="2" data-rh="1">2:1</button>
+                <button type="button" class="chip" data-aspect="1:2" data-rw="1" data-rh="2">1:2</button>
+                <button type="button" class="chip" data-aspect="5:4" data-rw="5" data-rh="4">5:4</button>
+              </div>
+              <div class="ratio-row">
+                <input type="number" class="num-input tabular" id="ratioWInput" min="0.01" max="9999" step="any" inputmode="decimal" aria-label="自定义比例 宽">
+                <span class="ratio-colon" aria-hidden="true">:</span>
+                <input type="number" class="num-input tabular" id="ratioHInput" min="0.01" max="9999" step="any" inputmode="decimal" aria-label="自定义比例 高">
+                <span class="field-hint compact">自定义比例</span>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-row">
+                <span class="field-label">宽 × 高（像素）</span>
+                <button type="button" class="switch switch-sm" id="lockRatioToggle" role="switch" aria-checked="true" aria-label="锁定宽高比" title="锁定宽高比：改一边自动换算另一边">
+                  <span class="switch-thumb" aria-hidden="true"></span>
+                </button>
+              </div>
+              <div class="dim-row">
+                <input type="number" class="num-input tabular" id="widthInput" min="16" max="16384" step="1" inputmode="numeric" aria-label="输出宽度（像素）">
+                <span class="dim-x" aria-hidden="true">×</span>
+                <input type="number" class="num-input tabular" id="heightInput" min="16" max="16384" step="1" inputmode="numeric" aria-label="输出高度（像素）">
+              </div>
+              <p class="field-hint">单边 16 ~ 16384 px，总像素不超过 1 亿；锁定比例后修改一边会自动换算另一边。</p>
+            </div>
+          </div>
+
+          <div class="inspector-divider"></div>
+
+          <!-- Section 2: Format & Volume -->
+          <div class="inspector-section">
+            <div class="section-head">
+              <h2 class="section-title">格式与体积</h2>
+              <span class="section-sub tabular">全格式 · 手动上限</span>
+            </div>
+
+            <div class="field">
+              <span class="field-label">输出格式</span>
+              <div class="chip-grid chip-grid-3" id="formatGrid" role="group" aria-label="输出格式">
+                <button type="button" class="chip" data-format="png" aria-pressed="true">PNG</button>
+                <button type="button" class="chip" data-format="jpg" aria-pressed="false">JPG</button>
+                <button type="button" class="chip" data-format="jpeg" aria-pressed="false">JPEG</button>
+                <button type="button" class="chip" data-format="webp" aria-pressed="false">WEBP</button>
+                <button type="button" class="chip" data-format="avif" aria-pressed="false">AVIF</button>
+                <button type="button" class="chip" data-format="bmp" aria-pressed="false">BMP</button>
+              </div>
+              <p class="field-hint" id="formatHint">无损压缩，支持透明；体积不可调，超限时需切换有损格式或开启自动缩小尺寸。</p>
+            </div>
+
+            <div class="field">
+              <div class="field-row">
+                <label class="field-label" for="targetValueInput">体积上限</label>
+                <button type="button" class="switch switch-sm" id="targetToggle" role="switch" aria-checked="true" aria-label="启用体积上限" title="开启后按此上限自动压缩；关闭则不限制体积">
+                  <span class="switch-thumb" aria-hidden="true"></span>
+                </button>
+              </div>
+              <div class="unit-row">
+                <input type="number" class="num-input tabular" id="targetValueInput" min="0.01" step="any" inputmode="decimal" value="5" aria-label="体积上限数值">
+                <select class="select-input select-unit" id="targetUnitSelect" aria-label="体积单位">
+                  <option value="KB">KB</option>
+                  <option value="MB" selected>MB</option>
+                </select>
+              </div>
+              <div class="chip-grid chip-grid-3" id="targetQuickRow" role="group" aria-label="常用体积上限">
+                <button type="button" class="chip chip-sm" data-kb="100">100 KB</button>
+                <button type="button" class="chip chip-sm" data-kb="200">200 KB</button>
+                <button type="button" class="chip chip-sm" data-kb="500">500 KB</button>
+                <button type="button" class="chip chip-sm" data-kb="1024">1 MB</button>
+                <button type="button" class="chip chip-sm" data-kb="5120">5 MB</button>
+                <button type="button" class="chip chip-sm" data-kb="10240">10 MB</button>
+              </div>
+              <p class="field-hint">可输入任意数值：例如 200 KB、1.5 MB、12 MB。关闭开关即不限制体积。</p>
+            </div>
+
+            <div class="field">
+              <span class="field-label">画质</span>
+              <div class="segmented segmented-sm" id="qualityModeSegmented" role="radiogroup" aria-label="画质模式">
+                <div class="segmented-thumb" aria-hidden="true"></div>
+                <button type="button" class="segmented-btn" role="radio" aria-checked="true" data-value="auto">自动压缩</button>
+                <button type="button" class="segmented-btn" role="radio" aria-checked="false" data-value="manual">手动质量</button>
+              </div>
+              <div class="unit-row" id="qualityManualRow" hidden>
+                <input type="range" class="range-input" id="qualityRange" min="1" max="100" step="1" value="92" aria-label="画质滑块">
+                <input type="number" class="num-input tabular num-input-sm" id="qualityInput" min="1" max="100" step="1" inputmode="numeric" value="92" aria-label="画质（1-100）">
+              </div>
+              <p class="field-hint" id="qualityHint">自动：在体积上限内二分查找最高画质。</p>
+            </div>
+
+            <div class="field field-switch">
+              <div>
+                <span class="field-label">超限时自动缩小尺寸</span>
+                <p class="field-hint compact">体积上限优先：画质降到最低仍超限时，按比例缩小分辨率直到满足上限</p>
+              </div>
+              <button type="button" class="switch switch-sm" id="downscaleToggle" role="switch" aria-checked="false" aria-label="超限时自动缩小尺寸">
+                <span class="switch-thumb" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="inspector-divider"></div>
+
+          <!-- Section 3: Fit Mode -->
           <div class="inspector-section">
             <div class="section-head">
               <h2 class="section-title">画面适配</h2>
@@ -292,7 +499,7 @@
 
           <div class="inspector-divider"></div>
 
-          <!-- Section 3: Optional Poster Copy -->
+          <!-- Section 4: Optional Poster Copy -->
           <div class="inspector-section">
             <div class="field field-switch">
               <div>
@@ -318,7 +525,7 @@
 
           <div class="inspector-divider"></div>
 
-          <!-- Section 4: Batch Apply & Export -->
+          <!-- Section 5: Batch Apply & Export -->
           <div class="inspector-section export-section">
             <button type="button" class="btn btn-secondary btn-full" id="applyAllBtn" disabled>
               应用当前参数到全部图片
