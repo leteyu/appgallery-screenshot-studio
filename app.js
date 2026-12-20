@@ -16,45 +16,6 @@
   };
 
   /* =========================================================
-   * Safe Numeric Input Parsing Helpers (No Mid-Typing Clamping)
-   * ========================================================= */
-  function clamp(v, min, max) {
-    return Math.max(min, Math.min(max, v));
-  }
-
-  function parseNumericDraft(raw, min, max, allowDecimal) {
-    var text = String(raw == null ? "" : raw).trim();
-    if (!text || text === "-" || text === "." || text === "-.") {
-      return { valid: false, intermediate: true };
-    }
-    if (allowDecimal && text.endsWith(".")) {
-      return { valid: false, intermediate: true };
-    }
-    var n = Number(text);
-    if (!Number.isFinite(n)) {
-      return { valid: false, intermediate: true };
-    }
-    if (n < min || n > max) {
-      // Mid-typing (e.g. typing "1" or "10" toward "1080" when min=16): do NOT clamp yet!
-      return { valid: false, intermediate: true };
-    }
-    return {
-      valid: true,
-      intermediate: false,
-      value: allowDecimal ? n : Math.round(n)
-    };
-  }
-
-  function commitNumericValue(raw, fallback, min, max, allowDecimal) {
-    var text = String(raw == null ? "" : raw).trim();
-    if (!text) return clamp(fallback, min, max);
-    var n = Number(text);
-    if (!Number.isFinite(n)) return clamp(fallback, min, max);
-    var clamped = clamp(n, min, max);
-    return allowDecimal ? clamped : Math.round(clamped);
-  }
-
-  /* =========================================================
    * Pure Vanilla JS Encoders: CRC32, PKZIP, 24-bit BMP, ICO
    * Zero external dependencies, 100% offline.
    * ========================================================= */
@@ -180,18 +141,20 @@
     var buf = new Uint8Array(fileSize);
     var view = new DataView(buf.buffer);
 
-    buf[0] = 0x42;
-    buf[1] = 0x4d;
+    // BITMAPFILEHEADER (14 bytes)
+    buf[0] = 0x42; // 'B'
+    buf[1] = 0x4d; // 'M'
     view.setUint32(2, fileSize, true);
     view.setUint32(6, 0, true);
     view.setUint32(10, 54, true);
 
+    // BITMAPINFOHEADER (40 bytes)
     view.setUint32(14, 40, true);
     view.setInt32(18, width, true);
-    view.setInt32(22, height, true);
-    view.setUint16(26, 1, true);
-    view.setUint16(28, 24, true);
-    view.setUint32(30, 0, true);
+    view.setInt32(22, height, true); // positive = bottom-up
+    view.setUint16(26, 1, true);     // planes
+    view.setUint16(28, 24, true);    // 24-bit BGR
+    view.setUint32(30, 0, true);     // BI_RGB
     view.setUint32(34, pixelSize, true);
     view.setInt32(38, 2835, true);
     view.setInt32(42, 2835, true);
@@ -221,18 +184,20 @@
     var out = new Uint8Array(22 + payload.length);
     var view = new DataView(out.buffer);
 
-    view.setUint16(0, 0, true);
-    view.setUint16(2, 1, true);
-    view.setUint16(4, 1, true);
+    // ICONDIR (6 bytes)
+    view.setUint16(0, 0, true); // reserved
+    view.setUint16(2, 1, true); // type = 1 (ICO)
+    view.setUint16(4, 1, true); // image count = 1
 
+    // ICONDIRENTRY (16 bytes)
     out[6] = width >= 256 ? 0 : Math.max(1, width & 0xff);
     out[7] = height >= 256 ? 0 : Math.max(1, height & 0xff);
-    out[8] = 0;
-    out[9] = 0;
-    view.setUint16(10, 1, true);
-    view.setUint16(12, 32, true);
-    view.setUint32(14, payload.length, true);
-    view.setUint32(18, 22, true);
+    out[8] = 0;  // color palette count
+    out[9] = 0;  // reserved
+    view.setUint16(10, 1, true);             // color planes
+    view.setUint16(12, 32, true);            // bits per pixel
+    view.setUint32(14, payload.length, true);// image size
+    view.setUint32(18, 22, true);            // image offset
 
     out.set(payload, 22);
     return out;
@@ -243,9 +208,7 @@
       crc32: crc32,
       buildZip: buildZip,
       encodeBmp: encodeBmp,
-      encodeIco: encodeIco,
-      parseNumericDraft: parseNumericDraft,
-      commitNumericValue: commitNumericValue
+      encodeIco: encodeIco
     };
   }
 
@@ -260,9 +223,8 @@
     items: [],
     selectedId: null,
     nextId: 1,
-    ruleMode: "free",
-    viewMode: "preview",
-    activeTab: "size",
+    ruleMode: "free", // "free" | "appgallery"
+    viewMode: "preview", // "preview" | "crop"
     avifSupported: null
   };
 
@@ -272,9 +234,11 @@
   var icoCanvas = document.createElement("canvas");
 
   function defaultSettings(origW, origH) {
+    var w = 1080;
+    var h = 1920;
     return {
-      width: 1080,
-      height: 1920,
+      width: w,
+      height: h,
       lockAspect: true,
       ratioMode: "9:16",
       ratioW: 9,
@@ -312,6 +276,10 @@
       posterTitle: "",
       posterSubtitle: ""
     };
+  }
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
   }
 
   function clampDim(v) {
@@ -391,42 +359,6 @@
     }, 2800);
   }
 
-  // Never clobber an input while the user is actively typing in it!
-  function setInputValueSafe(el, val) {
-    if (!el || document.activeElement === el) return;
-    el.value = String(val);
-  }
-
-  function bindNumericInput(el, opts) {
-    if (!el) return;
-    el.addEventListener("input", function () {
-      var bounds = opts.getBounds ? opts.getBounds() : { min: opts.min, max: opts.max };
-      var parsed = parseNumericDraft(el.value, bounds.min, bounds.max, Boolean(opts.allowDecimal));
-      if (parsed.valid && opts.onDraft) {
-        opts.onDraft(parsed.value);
-      }
-    });
-
-    function commit() {
-      var bounds = opts.getBounds ? opts.getBounds() : { min: opts.min, max: opts.max };
-      var fallback = opts.getFallback ? opts.getFallback() : bounds.min;
-      var committed = commitNumericValue(el.value, fallback, bounds.min, bounds.max, Boolean(opts.allowDecimal));
-      el.value = opts.format ? opts.format(committed) : String(committed);
-      if (opts.onCommit) {
-        opts.onCommit(committed);
-      }
-    }
-
-    el.addEventListener("blur", commit);
-    el.addEventListener("keydown", function (e) {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        commit();
-        el.blur();
-      }
-    });
-  }
-
   /* =========================================================
    * DOM References
    * ========================================================= */
@@ -479,13 +411,12 @@
     thumbList: document.getElementById("thumbList"),
 
     inspectorCard: document.getElementById("inspectorCard"),
-    inspectorTabs: document.getElementById("inspectorTabs"),
     followOrigSizeBtn: document.getElementById("followOrigSizeBtn"),
     resPresetGroup: document.getElementById("resPresetGroup"),
     outWidthInput: document.getElementById("outWidthInput"),
     outHeightInput: document.getElementById("outHeightInput"),
     swapDimBtn: document.getElementById("swapDimBtn"),
-    lockAspectToggle: document.getElementById("lockAspectToggle"),
+    lockAspectBtn: document.getElementById("lockAspectBtn"),
 
     ratioPresetGroup: document.getElementById("ratioPresetGroup"),
     ratioWInput: document.getElementById("ratioWInput"),
@@ -540,12 +471,6 @@
     downloadSingleBtn: document.getElementById("downloadSingleBtn"),
     downloadEachBtn: document.getElementById("downloadEachBtn"),
     exportSummary: document.getElementById("exportSummary"),
-
-    mobileExportBar: document.getElementById("mobileExportBar"),
-    mobileBarDim: document.getElementById("mobileBarDim"),
-    mobileBarMeta: document.getElementById("mobileBarMeta"),
-    mobileDownloadSingleBtn: document.getElementById("mobileDownloadSingleBtn"),
-    mobileDownloadZipBtn: document.getElementById("mobileDownloadZipBtn"),
 
     fileInput: document.getElementById("fileInput"),
     toast: document.getElementById("toast")
@@ -682,6 +607,7 @@
     );
     var headerH = hasPoster ? Math.round(h * 0.165) : 0;
 
+    // 1. Background
     var isDarkBg = false;
     if (settings.fitMode === "blur") {
       isDarkBg = true;
@@ -702,6 +628,7 @@
       isDarkBg = getRelativeLuminance(settings.bgColor) < 0.42;
     }
 
+    // 2. Cover or Free Mode (full canvas)
     if (settings.fitMode === "cover" || settings.fitMode === "free") {
       var fitS = settings.fitMode === "cover"
         ? Math.max(w / crop.w, h / crop.h)
@@ -724,6 +651,7 @@
       return;
     }
 
+    // 3. Contain or Blur Mode (framed rounded card)
     if (hasPoster) {
       drawPosterHeader(ctx, w, headerH, scale, settings, isDarkBg);
     }
@@ -771,13 +699,13 @@
   }
 
   /* =========================================================
-   * Interactive Crop Canvas Engine (Touch-friendly 8-handle box)
+   * Interactive Crop Canvas Engine (8-handle box + 3x3 grid)
    * ========================================================= */
   var cropState = {
     scale: 1,
     drawW: 0,
     drawH: 0,
-    dragMode: null,
+    dragMode: null, // "move" | "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w"
     startPx: 0,
     startPy: 0,
     startCrop: null
@@ -788,8 +716,8 @@
     if (!item || state.viewMode !== "crop") return;
 
     var canvas = dom.cropCanvas;
-    var maxW = Math.max(260, Math.min(dom.dropzone.clientWidth - 28, 820));
-    var maxH = Math.max(240, Math.min(Math.round(window.innerHeight * 0.54), 500));
+    var maxW = Math.max(300, Math.min(dom.dropzone.clientWidth - 40, 820));
+    var maxH = Math.max(280, Math.min(Math.round(window.innerHeight * 0.56), 520));
     var fit = Math.min(maxW / item.origW, maxH / item.origH);
     var cssW = Math.max(120, Math.round(item.origW * fit));
     var cssH = Math.max(120, Math.round(item.origH * fit));
@@ -809,6 +737,7 @@
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, cssW, cssH);
 
+    // Draw full source image
     ctx.drawImage(item.img, 0, 0, cssW, cssH);
 
     var c = getValidCrop(item);
@@ -817,12 +746,14 @@
     var rw = c.w * cropState.scale;
     var rh = c.h * cropState.scale;
 
+    // Darkened outside mask
     ctx.fillStyle = "rgba(0, 0, 0, 0.56)";
     ctx.beginPath();
     ctx.rect(0, 0, cssW, cssH);
     ctx.rect(rx, ry, rw, rh);
     ctx.fill("evenodd");
 
+    // 3x3 Rule-of-thirds grid
     ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -832,28 +763,30 @@
     ctx.moveTo(rx, ry + (rh * 2) / 3); ctx.lineTo(rx + rw, ry + (rh * 2) / 3);
     ctx.stroke();
 
+    // Crisp outer border
     ctx.strokeStyle = "#FFFFFF";
     ctx.lineWidth = 2;
     ctx.strokeRect(rx + 0.5, ry + 0.5, Math.max(1, rw - 1), Math.max(1, rh - 1));
 
+    // 8 handles
     var handles = getCropHandlePoints(rx, ry, rw, rh);
     for (var k = 0; k < handles.length; k++) {
       var hpt = handles[k];
       var isCorner = hpt.id.length === 2;
-      var hw = isCorner ? 12 : 10;
+      var hw = isCorner ? 11 : 9;
       ctx.fillStyle = "#FFFFFF";
       ctx.strokeStyle = "#111318";
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.5;
       ctx.fillRect(hpt.x - hw / 2, hpt.y - hw / 2, hw, hw);
       ctx.strokeRect(hpt.x - hw / 2, hpt.y - hw / 2, hw, hw);
     }
 
     ctx.restore();
 
-    setInputValueSafe(dom.cropXInput, c.x);
-    setInputValueSafe(dom.cropYInput, c.y);
-    setInputValueSafe(dom.cropWInput, c.w);
-    setInputValueSafe(dom.cropHInput, c.h);
+    dom.cropXInput.value = String(c.x);
+    dom.cropYInput.value = String(c.y);
+    dom.cropWInput.value = String(c.w);
+    dom.cropHInput.value = String(c.h);
     dom.cropSizeReadout.textContent = c.w + " × " + c.h + " px";
   }
 
@@ -870,18 +803,17 @@
     ];
   }
 
-  function hitTestCrop(px, py, item, pointerType) {
+  function hitTestCrop(px, py, item) {
     var c = getValidCrop(item);
     var rx = c.x * cropState.scale;
     var ry = c.y * cropState.scale;
     var rw = c.w * cropState.scale;
     var rh = c.h * cropState.scale;
-    var hitRadius = pointerType === "touch" ? 28 : 14;
 
     var handles = getCropHandlePoints(rx, ry, rw, rh);
     for (var i = 0; i < handles.length; i++) {
       var h = handles[i];
-      if (Math.abs(px - h.x) <= hitRadius && Math.abs(py - h.y) <= hitRadius) {
+      if (Math.abs(px - h.x) <= 13 && Math.abs(py - h.y) <= 13) {
         return { mode: h.id, cursor: h.cursor };
       }
     }
@@ -934,7 +866,7 @@
       if (mode === "n" || mode === "s") {
         nw = Math.round(nh * targetRatio);
         nx = Math.round(sc.x + (sc.w - nw) / 2);
-        if (nx < 0) nx = 0;
+        if (nx < 0) { nx = 0; }
         if (nx + nw > ow) { nw = ow - nx; nh = Math.round(nw / targetRatio); }
       } else {
         nh = Math.round(nw / targetRatio);
@@ -974,14 +906,21 @@
     var fmt = FORMATS[fmtKey];
     var maxBytes = getMaxBytes(settings);
 
+    // Custom BMP encoder
     if (fmt.custom === "bmp") {
       var ctx = canvas.getContext("2d");
       var imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       var bmpBytes = encodeBmp(imgData);
       var bmpBlob = new Blob([bmpBytes], { type: "image/bmp" });
-      return { blob: bmpBlob, quality: null, compliant: maxBytes <= 0 || bmpBlob.size <= maxBytes, fallbackUsed: false };
+      return {
+        blob: bmpBlob,
+        quality: null,
+        compliant: maxBytes <= 0 || bmpBlob.size <= maxBytes,
+        fallbackUsed: false
+      };
     }
 
+    // Custom PNG-in-ICO encoder (auto-cap at 256x256 per ICO spec)
     if (fmt.custom === "ico") {
       var targetCanvas = canvas;
       var icoW = canvas.width;
@@ -1003,22 +942,40 @@
       var pngBuf = await pngForIco.arrayBuffer();
       var icoBytes = encodeIco(new Uint8Array(pngBuf), icoW, icoH);
       var icoBlob = new Blob([icoBytes], { type: "image/x-icon" });
-      return { blob: icoBlob, quality: null, compliant: maxBytes <= 0 || icoBlob.size <= maxBytes, fallbackUsed: false };
+      return {
+        blob: icoBlob,
+        quality: null,
+        compliant: maxBytes <= 0 || icoBlob.size <= maxBytes,
+        fallbackUsed: false
+      };
     }
 
+    // Lossless PNG
     if (!fmt.lossy) {
       var pngBlob = await canvasToBlob(canvas, fmt.mime);
-      return { blob: pngBlob, quality: null, compliant: maxBytes <= 0 || pngBlob.size <= maxBytes, fallbackUsed: false };
+      return {
+        blob: pngBlob,
+        quality: null,
+        compliant: maxBytes <= 0 || pngBlob.size <= maxBytes,
+        fallbackUsed: false
+      };
     }
 
+    // Lossy: JPG / JPEG / WEBP / AVIF
     var startQ = clamp((settings.quality || 92) / 100, 0.01, 1);
     var initialBlob = await canvasToBlob(canvas, fmt.mime, startQ);
     var fallbackUsed = Boolean(initialBlob.type && initialBlob.type !== fmt.mime);
 
     if (fallbackUsed || maxBytes <= 0 || !settings.autoCompress || initialBlob.size <= maxBytes) {
-      return { blob: initialBlob, quality: startQ, compliant: maxBytes <= 0 || initialBlob.size <= maxBytes, fallbackUsed: fallbackUsed };
+      return {
+        blob: initialBlob,
+        quality: startQ,
+        compliant: maxBytes <= 0 || initialBlob.size <= maxBytes,
+        fallbackUsed: fallbackUsed
+      };
     }
 
+    // Binary search quality down to 0.05
     var low = 0.05;
     var high = startQ;
     var bestBlob = null;
@@ -1037,11 +994,21 @@
     }
 
     if (bestBlob) {
-      return { blob: bestBlob, quality: bestQ, compliant: true, fallbackUsed: false };
+      return {
+        blob: bestBlob,
+        quality: bestQ,
+        compliant: true,
+        fallbackUsed: false
+      };
     }
 
     var minBlob = await canvasToBlob(canvas, fmt.mime, 0.05);
-    return { blob: minBlob, quality: 0.05, compliant: minBlob.size <= maxBytes, fallbackUsed: false };
+    return {
+      blob: minBlob,
+      quality: 0.05,
+      compliant: minBlob.size <= maxBytes,
+      fallbackUsed: false
+    };
   }
 
   async function processItem(item, drawOnPreview) {
@@ -1052,19 +1019,24 @@
 
     renderItemToCanvas(targetCanvas, item);
 
-    if (isSelected) dom.renderSpinner.hidden = false;
+    if (isSelected) {
+      dom.renderSpinner.hidden = false;
+    }
 
     try {
       var encoded = await encodeCanvas(targetCanvas, item.settings);
       if (token !== item.renderToken) return;
 
-      if (item.thumbUrl) URL.revokeObjectURL(item.thumbUrl);
+      if (item.thumbUrl) {
+        URL.revokeObjectURL(item.thumbUrl);
+      }
       item.blob = encoded.blob;
       item.sizeBytes = encoded.blob.size;
       item.actualQuality = encoded.quality;
       item.compliant = encoded.compliant;
       item.fallbackUsed = encoded.fallbackUsed;
 
+      // For ICO/BMP thumbnails, create clean small JPEG/PNG preview URL so <img> renders reliably everywhere
       if (item.settings.fmtKey === "ico" || item.settings.fmtKey === "bmp") {
         var thumbBlob = await canvasToBlob(targetCanvas, "image/png");
         item.thumbUrl = URL.createObjectURL(thumbBlob);
@@ -1159,14 +1131,18 @@
     }
 
     if (!added.length) return;
-    if (!state.selectedId) state.selectedId = added[0].id;
+    if (!state.selectedId) {
+      state.selectedId = added[0].id;
+    }
     syncInspectorToSelected();
     updateUI();
 
     for (var j = 0; j < added.length; j++) {
       await processItem(added[j], added[j].id === state.selectedId);
     }
-    if (state.viewMode === "crop") renderCropCanvas();
+    if (state.viewMode === "crop") {
+      renderCropCanvas();
+    }
   }
 
   function selectItem(id) {
@@ -1175,8 +1151,11 @@
     syncInspectorToSelected();
     var item = getSelectedItem();
     if (item) {
-      if (state.viewMode === "crop") renderCropCanvas();
-      else renderItemToCanvas(dom.previewCanvas, item);
+      if (state.viewMode === "crop") {
+        renderCropCanvas();
+      } else {
+        renderItemToCanvas(dom.previewCanvas, item);
+      }
     }
     updateUI();
   }
@@ -1226,29 +1205,18 @@
     }
   }
 
-  function setInspectorTab(tabKey) {
-    state.activeTab = tabKey;
-    var tabs = dom.inspectorTabs.querySelectorAll(".itab");
-    for (var i = 0; i < tabs.length; i++) {
-      var isAct = tabs[i].getAttribute("data-tab") === tabKey;
-      tabs[i].classList.toggle("is-active", isAct);
-      tabs[i].setAttribute("aria-selected", String(isAct));
-    }
-    var panels = document.querySelectorAll(".tab-panel");
-    for (var j = 0; j < panels.length; j++) {
-      panels[j].hidden = panels[j].getAttribute("data-panel") !== tabKey;
-    }
-  }
-
   function syncInspectorToSelected() {
     var item = getSelectedItem();
     if (!item) return;
     var s = item.settings;
 
-    setInputValueSafe(dom.outWidthInput, s.width);
-    setInputValueSafe(dom.outHeightInput, s.height);
-    dom.lockAspectToggle.checked = Boolean(s.lockAspect);
+    dom.outWidthInput.value = String(s.width);
+    dom.outHeightInput.value = String(s.height);
+    dom.lockAspectBtn.classList.toggle("is-active", Boolean(s.lockAspect));
+    dom.lockAspectBtn.setAttribute("aria-pressed", String(Boolean(s.lockAspect)));
+    dom.lockAspectBtn.textContent = s.lockAspect ? "🔒" : "🔓";
 
+    // Highlight matching resolution preset
     var resBtns = dom.resPresetGroup.querySelectorAll(".pill-btn");
     for (var i = 0; i < resBtns.length; i++) {
       var match = Number(resBtns[i].getAttribute("data-w")) === s.width && Number(resBtns[i].getAttribute("data-h")) === s.height;
@@ -1256,14 +1224,15 @@
     }
 
     setActiveByAttr(dom.ratioPresetGroup, ".pill-btn", "data-ratio", s.ratioMode);
-    setInputValueSafe(dom.ratioWInput, Number(s.ratioW.toFixed(3)));
-    setInputValueSafe(dom.ratioHInput, Number(s.ratioH.toFixed(3)));
+    dom.ratioWInput.value = String(Number(s.ratioW.toFixed(3)));
+    dom.ratioHInput.value = String(Number(s.ratioH.toFixed(3)));
 
+    // Format & Notes
     setActiveByAttr(dom.fmtGroup, ".pill-btn", "data-fmt", s.fmtKey);
     var fmt = FORMATS[s.fmtKey];
     dom.lossyQualityField.hidden = !fmt.lossy;
     dom.qualityRange.value = String(s.quality);
-    setInputValueSafe(dom.qualityInput, s.quality);
+    dom.qualityInput.value = String(s.quality);
     dom.autoCompressToggle.checked = Boolean(s.autoCompress);
 
     if (s.fmtKey === "avif" && state.avifSupported === false) {
@@ -1276,7 +1245,8 @@
       dom.fmtNote.hidden = true;
     }
 
-    setInputValueSafe(dom.sizeLimitInput, s.sizeLimitVal);
+    // Size limit
+    dom.sizeLimitInput.value = String(s.sizeLimitVal);
     dom.sizeLimitUnit.value = s.sizeLimitUnit;
     var limBtns = dom.sizeLimitPresetGroup.querySelectorAll(".pill-btn");
     for (var j = 0; j < limBtns.length; j++) {
@@ -1286,23 +1256,25 @@
       limBtns[j].classList.toggle("is-active", isLimMatch);
     }
 
+    // Fit & Transform
     setActiveByAttr(dom.fitGroup, ".seg-btn", "data-fit", s.fitMode);
     dom.zoomRange.value = String(s.zoom);
-    setInputValueSafe(dom.zoomInput, s.zoom);
+    dom.zoomInput.value = String(s.zoom);
     dom.stageZoomPill.textContent = s.zoom + "%";
 
     dom.panXRange.value = String(clamp(s.panX, -1000, 1000));
-    setInputValueSafe(dom.panXInput, Math.round(s.panX));
+    dom.panXInput.value = String(Math.round(s.panX));
     dom.panYRange.value = String(clamp(s.panY, -1000, 1000));
-    setInputValueSafe(dom.panYInput, Math.round(s.panY));
+    dom.panYInput.value = String(Math.round(s.panY));
 
     dom.rotateRange.value = String(s.rotate);
-    setInputValueSafe(dom.rotateInput, s.rotate);
+    dom.rotateInput.value = String(s.rotate);
     dom.flipHBtn.classList.toggle("is-active", Boolean(s.flipH));
     dom.flipVBtn.classList.toggle("is-active", Boolean(s.flipV));
 
     dom.cropLockRatioCheck.checked = Boolean(s.cropLockRatio);
 
+    // Background & Frame
     var canAlpha = fmt.alpha && (s.fitMode === "contain" || s.fitMode === "free");
     dom.transparentBgRow.hidden = !canAlpha;
     dom.transparentBgToggle.checked = Boolean(s.transparentBg && canAlpha);
@@ -1324,37 +1296,40 @@
     dom.radiusVal.textContent = s.radius + " px";
     dom.shadowToggle.checked = Boolean(s.shadow);
 
+    // Poster
     dom.posterToggle.checked = Boolean(s.posterEnabled);
     dom.posterFields.hidden = !s.posterEnabled;
-    setInputValueSafe(dom.posterTitleInput, s.posterTitle || "");
-    setInputValueSafe(dom.posterSubtitleInput, s.posterSubtitle || "");
+    dom.posterTitleInput.value = s.posterTitle || "";
+    dom.posterSubtitleInput.value = s.posterSubtitle || "";
   }
 
   function updateUI() {
     var count = state.items.length;
     var item = getSelectedItem();
 
+    // Topbar rule mode & status pill
     setActiveByAttr(dom.ruleModeGroup, ".mode-btn", "data-rule", state.ruleMode);
     dom.slotStatusPill.classList.remove("is-neutral", "is-warn", "is-ok");
     if (state.ruleMode === "appgallery") {
       if (count === 0) {
         dom.slotStatusPill.classList.add("is-neutral");
-        dom.slotStatusText.textContent = "0 / 10 张";
+        dom.slotStatusText.textContent = "已上传 0 / 10 张";
       } else if (count < AG_MIN_SLOTS) {
         dom.slotStatusPill.classList.add("is-warn");
-        dom.slotStatusText.textContent = count + " / 10 张（需 3~10）";
+        dom.slotStatusText.textContent = "已上传 " + count + " / 10 张（需 3~10 张）";
       } else if (count > AG_MAX_SLOTS) {
         dom.slotStatusPill.classList.add("is-warn");
-        dom.slotStatusText.textContent = count + " 张（超 10 张）";
+        dom.slotStatusText.textContent = "已上传 " + count + " 张（应用市场上限 10 张）";
       } else {
         dom.slotStatusPill.classList.add("is-ok");
-        dom.slotStatusText.textContent = count + " / 10 张 ✓";
+        dom.slotStatusText.textContent = "已上传 " + count + " / 10 张 · 数量合规 ✓";
       }
     } else {
       dom.slotStatusPill.classList.add(count > 0 ? "is-ok" : "is-neutral");
-      dom.slotStatusText.textContent = count + " 张";
+      dom.slotStatusText.textContent = "已加载 " + count + " 张";
     }
 
+    // View tabs
     setActiveByAttr(dom.viewModeTabs, ".view-tab", "data-view", state.viewMode);
     dom.toggleCropViewBtn.textContent = state.viewMode === "crop"
       ? "返回成品预览视图"
@@ -1372,7 +1347,6 @@
     dom.emptyState.hidden = hasItem;
     dom.previewBadges.hidden = !hasItem;
     dom.dropzone.classList.toggle("has-image", hasItem);
-    dom.mobileExportBar.hidden = !hasItem;
 
     dom.canvasWrap.hidden = !hasItem || state.viewMode !== "preview";
     dom.cropCanvasWrap.hidden = !hasItem || state.viewMode !== "crop";
@@ -1382,7 +1356,7 @@
       dom.previewMeta.textContent = "上传或粘贴图片即可开始自由编辑";
       dom.overlimitAlert.hidden = true;
       dom.qualityReadout.textContent = "无损输出";
-      dom.exportSummary.textContent = "上传图片后即可自由编辑并导出";
+      dom.exportSummary.textContent = "上传图片后即可自由编辑并一键导出。";
     } else {
       var s = item.settings;
       var fmt = FORMATS[s.fmtKey];
@@ -1390,21 +1364,25 @@
       var c = getValidCrop(item);
 
       dom.previewMeta.textContent =
-        "原图 " + item.origW + "×" + item.origH + " · 裁剪 " + c.w + "×" + c.h + " → " + s.width + "×" + s.height + " px";
+        "原图 " + item.origW + "×" + item.origH + " · 裁剪 " + c.w + "×" + c.h + " → 输出 " + s.width + "×" + s.height + " px";
 
       dom.badgeDim.textContent = s.width + "×" + s.height;
       dom.badgeRatio.textContent = formatRatioText(s.width, s.height);
       dom.badgeFmt.textContent = fmt.label;
       dom.badgeSize.textContent = formatBytes(item.sizeBytes);
 
-      var statusText = maxBytes > 0 ? (item.compliant ? "合规 ✓" : "超限") : "就绪 ✓";
-      dom.badgeStatus.textContent = statusText;
-      dom.badgeStatus.className = "chip " + (item.compliant ? "is-ok" : "is-err");
+      if (maxBytes > 0) {
+        dom.badgeStatus.textContent = item.compliant ? "体积合规 ✓" : "超限";
+        dom.badgeStatus.className = "chip " + (item.compliant ? "is-ok" : "is-err");
+      } else {
+        dom.badgeStatus.textContent = "就绪 ✓";
+        dom.badgeStatus.className = "chip is-ok";
+      }
 
       if (item.actualQuality != null) {
         dom.qualityReadout.textContent = "实际画质 " + Math.round(item.actualQuality * 100) + "%";
       } else {
-        dom.qualityReadout.textContent = "无损 " + fmt.label;
+        dom.qualityReadout.textContent = "无损 " + fmt.label + " 输出";
       }
 
       if (!item.compliant && maxBytes > 0 && item.sizeBytes != null) {
@@ -1418,10 +1396,12 @@
         dom.overlimitAlert.hidden = true;
       }
 
-      var compactLine = s.width + "×" + s.height + " · " + fmt.label + " · " + formatBytes(item.sizeBytes);
-      dom.exportSummary.textContent = compactLine + (item.compliant ? " · ✓" : " · 超限");
-      dom.mobileBarDim.textContent = s.width + "×" + s.height;
-      dom.mobileBarMeta.textContent = fmt.label + " · " + formatBytes(item.sizeBytes) + " · " + statusText;
+      var okCount = state.items.filter(function (it) { return it.compliant; }).length;
+      if (okCount === count) {
+        dom.exportSummary.textContent = "全部 " + count + " 张图片均已就绪，可直接一键打包 ZIP 或单张导出。";
+      } else {
+        dom.exportSummary.textContent = "有 " + (count - okCount) + " 张图片超出设定体积上限，建议先调整后再导出。";
+      }
     }
 
     renderThumbList();
@@ -1578,15 +1558,17 @@
   async function downloadAllZip() {
     if (!state.items.length) return;
     dom.downloadZipBtn.disabled = true;
-    dom.mobileDownloadZipBtn.disabled = true;
-    dom.downloadZipBtn.textContent = "打包中…";
+    dom.downloadZipBtn.textContent = "正在打包 ZIP…";
     try {
       await ensureAllRendered();
       var files = [];
       for (var i = 0; i < state.items.length; i++) {
         var item = state.items[i];
         var buf = await item.blob.arrayBuffer();
-        files.push({ name: getOutputFilename(item, i), data: new Uint8Array(buf) });
+        files.push({
+          name: getOutputFilename(item, i),
+          data: new Uint8Array(buf)
+        });
       }
       var zipBytes = buildZip(files);
       var zipBlob = new Blob([zipBytes], { type: "application/zip" });
@@ -1596,9 +1578,8 @@
       console.error("ZIP export error:", err);
       showToast("打包失败，请尝试逐张导出");
     } finally {
-      dom.downloadZipBtn.textContent = "打包 ZIP";
+      dom.downloadZipBtn.textContent = "一键打包下载全部（ZIP）";
       dom.downloadZipBtn.disabled = state.items.length === 0;
-      dom.mobileDownloadZipBtn.disabled = state.items.length === 0;
     }
   }
 
@@ -1667,13 +1648,6 @@
     try { localStorage.setItem("ag-tool-theme", next); } catch (e) {}
   });
 
-  // 4-Tab Inspector
-  dom.inspectorTabs.addEventListener("click", function (e) {
-    var btn = e.target.closest(".itab");
-    if (!btn) return;
-    setInspectorTab(btn.getAttribute("data-tab"));
-  });
-
   // Rule Mode Switcher
   dom.ruleModeGroup.addEventListener("click", function (e) {
     var btn = e.target.closest(".mode-btn");
@@ -1688,9 +1662,9 @@
         else { s.sizeLimitVal = 5; s.sizeLimitUnit = "MB"; }
         scheduleUpdate(true);
       }
-      showToast("已切换至华为应用市场规范（3~10 张 · 9:16）");
+      showToast("已切换至华为应用市场规范模式（3~10 张 · 9:16 · 体积上限自动提示）");
     } else {
-      showToast("已切换至自由批量模式（最多 50 张）");
+      showToast("已切换至自由批量模式（支持最多 50 张，无规格限制）");
     }
     updateUI();
   });
@@ -1832,7 +1806,7 @@
     var item = getSelectedItem();
     if (!item || state.viewMode !== "crop") return;
     var pt = getCanvasCoords(dom.cropCanvas, e.clientX, e.clientY);
-    var hit = hitTestCrop(pt.x, pt.y, item, e.pointerType);
+    var hit = hitTestCrop(pt.x, pt.y, item);
     if (!hit.mode) return;
     cropState.dragMode = hit.mode;
     cropState.startPx = pt.x;
@@ -1846,7 +1820,7 @@
     if (!item || state.viewMode !== "crop") return;
     var pt = getCanvasCoords(dom.cropCanvas, e.clientX, e.clientY);
     if (!cropState.dragMode) {
-      var hit = hitTestCrop(pt.x, pt.y, item, e.pointerType);
+      var hit = hitTestCrop(pt.x, pt.y, item);
       dom.cropCanvas.style.cursor = hit.cursor;
       return;
     }
@@ -1866,169 +1840,28 @@
   dom.cropCanvas.addEventListener("pointerup", endCropDrag);
   dom.cropCanvas.addEventListener("pointercancel", endCropDrag);
 
-  /* --- Safe Bindings for ALL Numeric Inputs --- */
-  function applyWidthValue(w, immediate) {
+  // Crop manual pixel inputs & buttons
+  function onCropManualInput() {
     var item = getSelectedItem();
     if (!item) return;
-    var s = item.settings;
-    s.width = w;
-    if (s.lockAspect && s.ratioW > 0 && s.ratioH > 0) {
-      s.height = clampDim((w * s.ratioH) / s.ratioW);
-    } else {
-      var g = gcd(s.width, s.height);
-      s.ratioW = s.width / g;
-      s.ratioH = s.height / g;
-      s.ratioMode = "free";
-    }
-    scheduleUpdate(immediate);
-  }
-
-  function applyHeightValue(h, immediate) {
-    var item = getSelectedItem();
-    if (!item) return;
-    var s = item.settings;
-    s.height = h;
-    if (s.lockAspect && s.ratioW > 0 && s.ratioH > 0) {
-      s.width = clampDim((h * s.ratioW) / s.ratioH);
-    } else {
-      var g = gcd(s.width, s.height);
-      s.ratioW = s.width / g;
-      s.ratioH = s.height / g;
-      s.ratioMode = "free";
-    }
-    scheduleUpdate(immediate);
-  }
-
-  bindNumericInput(dom.outWidthInput, {
-    min: 16, max: 8192, allowDecimal: false,
-    getFallback: function () { var it = getSelectedItem(); return it ? it.settings.width : 1080; },
-    onDraft: function (v) { applyWidthValue(v, false); },
-    onCommit: function (v) { applyWidthValue(v, true); }
-  });
-
-  bindNumericInput(dom.outHeightInput, {
-    min: 16, max: 8192, allowDecimal: false,
-    getFallback: function () { var it = getSelectedItem(); return it ? it.settings.height : 1920; },
-    onDraft: function (v) { applyHeightValue(v, false); },
-    onCommit: function (v) { applyHeightValue(v, true); }
-  });
-
-  function applyRatioValues(rw, rh, immediate) {
-    var item = getSelectedItem();
-    if (!item) return;
-    var s = item.settings;
-    s.ratioW = rw;
-    s.ratioH = rh;
-    s.lockAspect = true;
-    s.ratioMode = "free";
-    s.height = clampDim((s.width * rh) / rw);
-    scheduleUpdate(immediate);
-  }
-
-  bindNumericInput(dom.ratioWInput, {
-    min: 0.1, max: 100, allowDecimal: true,
-    getFallback: function () { var it = getSelectedItem(); return it ? it.settings.ratioW : 9; },
-    format: function (v) { return String(Number(v.toFixed(3))); },
-    onDraft: function (v) { var it = getSelectedItem(); if (it) applyRatioValues(v, it.settings.ratioH, false); },
-    onCommit: function (v) { var it = getSelectedItem(); if (it) applyRatioValues(v, it.settings.ratioH, true); }
-  });
-
-  bindNumericInput(dom.ratioHInput, {
-    min: 0.1, max: 100, allowDecimal: true,
-    getFallback: function () { var it = getSelectedItem(); return it ? it.settings.ratioH : 16; },
-    format: function (v) { return String(Number(v.toFixed(3))); },
-    onDraft: function (v) { var it = getSelectedItem(); if (it) applyRatioValues(it.settings.ratioW, v, false); },
-    onCommit: function (v) { var it = getSelectedItem(); if (it) applyRatioValues(it.settings.ratioW, v, true); }
-  });
-
-  bindNumericInput(dom.sizeLimitInput, {
-    min: 0, max: 100000, allowDecimal: true,
-    getFallback: function () { var it = getSelectedItem(); return it ? it.settings.sizeLimitVal : 0; },
-    onDraft: function (v) { var it = getSelectedItem(); if (it) { it.settings.sizeLimitVal = v; scheduleUpdate(false); } },
-    onCommit: function (v) { var it = getSelectedItem(); if (it) { it.settings.sizeLimitVal = v; scheduleUpdate(true); } }
-  });
-
-  bindNumericInput(dom.qualityInput, {
-    min: 1, max: 100, allowDecimal: false,
-    getFallback: function () { var it = getSelectedItem(); return it ? it.settings.quality : 92; },
-    onDraft: function (v) { var it = getSelectedItem(); if (it) { it.settings.quality = v; scheduleUpdate(false); } },
-    onCommit: function (v) { var it = getSelectedItem(); if (it) { it.settings.quality = v; scheduleUpdate(true); } }
-  });
-
-  bindNumericInput(dom.zoomInput, {
-    min: 10, max: 500, allowDecimal: false,
-    getFallback: function () { var it = getSelectedItem(); return it ? it.settings.zoom : 100; },
-    onDraft: function (v) { var it = getSelectedItem(); if (it) { it.settings.zoom = v; scheduleUpdate(false); } },
-    onCommit: function (v) { var it = getSelectedItem(); if (it) { it.settings.zoom = v; scheduleUpdate(true); } }
-  });
-
-  bindNumericInput(dom.panXInput, {
-    min: -4000, max: 4000, allowDecimal: false,
-    getFallback: function () { var it = getSelectedItem(); return it ? it.settings.panX : 0; },
-    onDraft: function (v) { var it = getSelectedItem(); if (it) { it.settings.panX = v; scheduleUpdate(false); } },
-    onCommit: function (v) { var it = getSelectedItem(); if (it) { it.settings.panX = v; scheduleUpdate(true); } }
-  });
-
-  bindNumericInput(dom.panYInput, {
-    min: -4000, max: 4000, allowDecimal: false,
-    getFallback: function () { var it = getSelectedItem(); return it ? it.settings.panY : 0; },
-    onDraft: function (v) { var it = getSelectedItem(); if (it) { it.settings.panY = v; scheduleUpdate(false); } },
-    onCommit: function (v) { var it = getSelectedItem(); if (it) { it.settings.panY = v; scheduleUpdate(true); } }
-  });
-
-  bindNumericInput(dom.rotateInput, {
-    min: -180, max: 180, allowDecimal: false,
-    getFallback: function () { var it = getSelectedItem(); return it ? it.settings.rotate : 0; },
-    onDraft: function (v) { var it = getSelectedItem(); if (it) { it.settings.rotate = v; scheduleUpdate(false); } },
-    onCommit: function (v) { var it = getSelectedItem(); if (it) { it.settings.rotate = v; scheduleUpdate(true); } }
-  });
-
-  // Safe Crop X/Y/W/H bindings
-  function updateCropField(field, val, immediate) {
-    var item = getSelectedItem();
-    if (!item) return;
-    var c = getValidCrop(item);
-    c[field] = val;
-    c.x = clamp(c.x, 0, Math.max(0, item.origW - 1));
-    c.y = clamp(c.y, 0, Math.max(0, item.origH - 1));
-    c.w = clamp(c.w, 1, item.origW - c.x);
-    c.h = clamp(c.h, 1, item.origH - c.y);
-    item.settings.crop = c;
+    var x = clamp(Math.round(Number(dom.cropXInput.value) || 0), 0, item.origW - 1);
+    var y = clamp(Math.round(Number(dom.cropYInput.value) || 0), 0, item.origH - 1);
+    var w = clamp(Math.round(Number(dom.cropWInput.value) || item.origW), 1, item.origW - x);
+    var h = clamp(Math.round(Number(dom.cropHInput.value) || item.origH), 1, item.origH - y);
+    item.settings.crop = { x: x, y: y, w: w, h: h };
     renderCropCanvas();
-    if (immediate) processItem(item, false);
+    processItem(item, false);
   }
-
-  bindNumericInput(dom.cropXInput, {
-    getBounds: function () { var it = getSelectedItem(); return { min: 0, max: it ? Math.max(0, it.origW - 1) : 0 }; },
-    getFallback: function () { var it = getSelectedItem(); return it ? getValidCrop(it).x : 0; },
-    onDraft: function (v) { updateCropField("x", v, false); },
-    onCommit: function (v) { updateCropField("x", v, true); }
-  });
-  bindNumericInput(dom.cropYInput, {
-    getBounds: function () { var it = getSelectedItem(); return { min: 0, max: it ? Math.max(0, it.origH - 1) : 0 }; },
-    getFallback: function () { var it = getSelectedItem(); return it ? getValidCrop(it).y : 0; },
-    onDraft: function (v) { updateCropField("y", v, false); },
-    onCommit: function (v) { updateCropField("y", v, true); }
-  });
-  bindNumericInput(dom.cropWInput, {
-    getBounds: function () { var it = getSelectedItem(); return { min: 1, max: it ? it.origW : 1 }; },
-    getFallback: function () { var it = getSelectedItem(); return it ? getValidCrop(it).w : 1; },
-    onDraft: function (v) { updateCropField("w", v, false); },
-    onCommit: function (v) { updateCropField("w", v, true); }
-  });
-  bindNumericInput(dom.cropHInput, {
-    getBounds: function () { var it = getSelectedItem(); return { min: 1, max: it ? it.origH : 1 }; },
-    getFallback: function () { var it = getSelectedItem(); return it ? getValidCrop(it).h : 1; },
-    onDraft: function (v) { updateCropField("h", v, false); },
-    onCommit: function (v) { updateCropField("h", v, true); }
+  [dom.cropXInput, dom.cropYInput, dom.cropWInput, dom.cropHInput].forEach(function (inp) {
+    inp.addEventListener("change", onCropManualInput);
   });
 
-  // Crop toolbar buttons
   dom.cropLockRatioCheck.addEventListener("change", function (e) {
     var item = getSelectedItem();
     if (!item) return;
     item.settings.cropLockRatio = e.target.checked;
     if (e.target.checked) {
+      // Snap current crop box to target output aspect ratio around center
       var c = getValidCrop(item);
       var r = item.settings.width / item.settings.height;
       var nw = c.w;
@@ -2056,7 +1889,10 @@
     var r = item.settings.width / item.settings.height;
     var cw = item.origW;
     var ch = Math.round(cw / r);
-    if (ch > item.origH) { ch = item.origH; cw = Math.round(ch * r); }
+    if (ch > item.origH) {
+      ch = item.origH;
+      cw = Math.round(ch * r);
+    }
     var cx = Math.round((item.origW - cw) / 2);
     var cy = Math.round((item.origH - ch) / 2);
     item.settings.crop = { x: cx, y: cy, w: Math.max(1, cw), h: Math.max(1, ch) };
@@ -2073,7 +1909,7 @@
     if (state.viewMode === "crop") renderCropCanvas();
   });
 
-  /* --- Resolution, Lock & Ratio Presets --- */
+  /* --- Resolution & Aspect Ratio Controls --- */
   dom.resPresetGroup.addEventListener("click", function (e) {
     var btn = e.target.closest(".pill-btn");
     var item = getSelectedItem();
@@ -2104,6 +1940,40 @@
     showToast("已设为原图尺寸 " + w + "×" + h + " px");
   });
 
+  dom.outWidthInput.addEventListener("change", function (e) {
+    var item = getSelectedItem();
+    if (!item) return;
+    var s = item.settings;
+    var w = clampDim(e.target.value);
+    s.width = w;
+    if (s.lockAspect && s.ratioW > 0 && s.ratioH > 0) {
+      s.height = clampDim((w * s.ratioH) / s.ratioW);
+    } else {
+      var g = gcd(s.width, s.height);
+      s.ratioW = s.width / g;
+      s.ratioH = s.height / g;
+      s.ratioMode = "free";
+    }
+    scheduleUpdate(true);
+  });
+
+  dom.outHeightInput.addEventListener("change", function (e) {
+    var item = getSelectedItem();
+    if (!item) return;
+    var s = item.settings;
+    var h = clampDim(e.target.value);
+    s.height = h;
+    if (s.lockAspect && s.ratioW > 0 && s.ratioH > 0) {
+      s.width = clampDim((h * s.ratioW) / s.ratioH);
+    } else {
+      var g = gcd(s.width, s.height);
+      s.ratioW = s.width / g;
+      s.ratioH = s.height / g;
+      s.ratioMode = "free";
+    }
+    scheduleUpdate(true);
+  });
+
   dom.swapDimBtn.addEventListener("click", function () {
     var item = getSelectedItem();
     if (!item) return;
@@ -2117,16 +1987,12 @@
     scheduleUpdate(true);
   });
 
-  dom.lockAspectToggle.addEventListener("change", function (e) {
+  dom.lockAspectBtn.addEventListener("click", function () {
     var item = getSelectedItem();
     if (!item) return;
-    item.settings.lockAspect = e.target.checked;
-    if (!e.target.checked) {
+    item.settings.lockAspect = !item.settings.lockAspect;
+    if (!item.settings.lockAspect) {
       item.settings.ratioMode = "free";
-    } else {
-      var g = gcd(item.settings.width, item.settings.height);
-      item.settings.ratioW = item.settings.width / g;
-      item.settings.ratioH = item.settings.height / g;
     }
     syncInspectorToSelected();
   });
@@ -2159,6 +2025,23 @@
     scheduleUpdate(true);
   });
 
+  function onCustomRatioChange() {
+    var item = getSelectedItem();
+    if (!item) return;
+    var rw = Number(dom.ratioWInput.value);
+    var rh = Number(dom.ratioHInput.value);
+    if (!(rw > 0 && rh > 0)) return;
+    var s = item.settings;
+    s.ratioW = rw;
+    s.ratioH = rh;
+    s.lockAspect = true;
+    s.ratioMode = "free";
+    s.height = clampDim((s.width * rh) / rw);
+    scheduleUpdate(true);
+  }
+  dom.ratioWInput.addEventListener("change", onCustomRatioChange);
+  dom.ratioHInput.addEventListener("change", onCustomRatioChange);
+
   /* --- Format & Size Limit Controls --- */
   dom.fmtGroup.addEventListener("click", function (e) {
     var btn = e.target.closest(".pill-btn");
@@ -2167,8 +2050,13 @@
     var fmtKey = btn.getAttribute("data-fmt");
     item.settings.fmtKey = fmtKey;
     if (state.ruleMode === "appgallery") {
-      if (fmtKey === "webp") { item.settings.sizeLimitVal = 200; item.settings.sizeLimitUnit = "KB"; }
-      else if (fmtKey === "png" || fmtKey === "jpg" || fmtKey === "jpeg") { item.settings.sizeLimitVal = 5; item.settings.sizeLimitUnit = "MB"; }
+      if (fmtKey === "webp") {
+        item.settings.sizeLimitVal = 200;
+        item.settings.sizeLimitUnit = "KB";
+      } else if (fmtKey === "png" || fmtKey === "jpg" || fmtKey === "jpeg") {
+        item.settings.sizeLimitVal = 5;
+        item.settings.sizeLimitUnit = "MB";
+      }
     }
     scheduleUpdate(true);
   });
@@ -2179,6 +2067,13 @@
     if (!btn || !item) return;
     item.settings.sizeLimitVal = Number(btn.getAttribute("data-val"));
     item.settings.sizeLimitUnit = btn.getAttribute("data-unit");
+    scheduleUpdate(true);
+  });
+
+  dom.sizeLimitInput.addEventListener("change", function (e) {
+    var item = getSelectedItem();
+    if (!item) return;
+    item.settings.sizeLimitVal = Math.max(0, Number(e.target.value) || 0);
     scheduleUpdate(true);
   });
 
@@ -2196,6 +2091,13 @@
     scheduleUpdate(false);
   });
 
+  dom.qualityInput.addEventListener("change", function (e) {
+    var item = getSelectedItem();
+    if (!item) return;
+    item.settings.quality = clamp(Math.round(Number(e.target.value) || 92), 1, 100);
+    scheduleUpdate(true);
+  });
+
   dom.autoCompressToggle.addEventListener("change", function (e) {
     var item = getSelectedItem();
     if (!item) return;
@@ -2203,6 +2105,7 @@
     scheduleUpdate(true);
   });
 
+  // Overlimit quick fixes
   dom.quickFixJpgBtn.addEventListener("click", function () {
     var item = getSelectedItem();
     if (!item) return;
@@ -2231,7 +2134,7 @@
     showToast("已按比例缩小输出尺寸至 " + item.settings.width + "×" + item.settings.height);
   });
 
-  /* --- Transform, Background & Poster Controls --- */
+  /* --- Transform & Fit Controls --- */
   dom.fitGroup.addEventListener("click", function (e) {
     var btn = e.target.closest(".seg-btn");
     var item = getSelectedItem();
@@ -2247,11 +2150,25 @@
     scheduleUpdate(false);
   });
 
+  dom.zoomInput.addEventListener("change", function (e) {
+    var item = getSelectedItem();
+    if (!item) return;
+    item.settings.zoom = clamp(Math.round(Number(e.target.value) || 100), 10, 500);
+    scheduleUpdate(true);
+  });
+
   dom.panXRange.addEventListener("input", function (e) {
     var item = getSelectedItem();
     if (!item) return;
     item.settings.panX = Math.round(Number(e.target.value));
     scheduleUpdate(false);
+  });
+
+  dom.panXInput.addEventListener("change", function (e) {
+    var item = getSelectedItem();
+    if (!item) return;
+    item.settings.panX = clamp(Math.round(Number(e.target.value) || 0), -4000, 4000);
+    scheduleUpdate(true);
   });
 
   dom.panYRange.addEventListener("input", function (e) {
@@ -2261,11 +2178,25 @@
     scheduleUpdate(false);
   });
 
+  dom.panYInput.addEventListener("change", function (e) {
+    var item = getSelectedItem();
+    if (!item) return;
+    item.settings.panY = clamp(Math.round(Number(e.target.value) || 0), -4000, 4000);
+    scheduleUpdate(true);
+  });
+
   dom.rotateRange.addEventListener("input", function (e) {
     var item = getSelectedItem();
     if (!item) return;
     item.settings.rotate = clamp(Math.round(Number(e.target.value)), -180, 180);
     scheduleUpdate(false);
+  });
+
+  dom.rotateInput.addEventListener("change", function (e) {
+    var item = getSelectedItem();
+    if (!item) return;
+    item.settings.rotate = clamp(Math.round(Number(e.target.value) || 0), -180, 180);
+    scheduleUpdate(true);
   });
 
   function stepRotate(delta) {
@@ -2308,6 +2239,7 @@
     showToast("已重置当前照片的裁剪、缩放、位置与旋转");
   });
 
+  /* --- Background, Frame & Poster Controls --- */
   dom.transparentBgToggle.addEventListener("change", function (e) {
     var item = getSelectedItem();
     if (!item) return;
@@ -2375,14 +2307,11 @@
     scheduleUpdate(false);
   });
 
-  // Export & Batch (both Desktop Footer & Sticky Mobile Bar)
+  // Export & Batch
   dom.applyAllBtn.addEventListener("click", applyCurrentToAll);
   dom.downloadZipBtn.addEventListener("click", downloadAllZip);
   dom.downloadSingleBtn.addEventListener("click", downloadSingle);
   dom.downloadEachBtn.addEventListener("click", downloadAllIndividually);
-  dom.mobileDownloadSingleBtn.addEventListener("click", downloadSingle);
-  dom.mobileDownloadZipBtn.addEventListener("click", downloadAllZip);
 
-  setInspectorTab("size");
   updateUI();
 })();
